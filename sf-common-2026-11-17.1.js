@@ -108,12 +108,18 @@ function sfTestBar() {
   try { if (window.parent !== window && /[?&]embed=1\b/.test(location.search)) return; } catch (e) {}
   var css = document.createElement("style");
   css.textContent = "#sfTestBar{position:sticky; top:0; z-index:2147483000; height:24px; line-height:24px; text-align:center;"
-    + " background:#FFF4D5; color:#181D2E; border-bottom:2px solid #181D2E; font:700 14px/24px sans-serif; letter-spacing:.06em}"
+    + " background:#FFF4D5; color:#181D2E; border-bottom:2px solid #181D2E; font:700 14px/24px sans-serif; letter-spacing:.06em;"
+    + " display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-decoration:none}"
+    + " a#sfTestBar span{text-decoration:underline; text-underline-offset:3px}"
     + " body>.top, body>header{top:26px !important}"
     + " @media print{html body>#sfTestBar{display:block !important; position:static !important}}";
   document.head.appendChild(css);
-  var bar = document.createElement("div");
-  bar.id = "sfTestBar"; bar.setAttribute("role", "note"); bar.textContent = SF_TEST_WORDS;
+  // 19 Nov: tapping the bar opens What's new and notes (testing.html); on that page it is plain words
+  var here = /(^|\/)testing\.html$/.test(location.pathname);
+  var bar = document.createElement(here ? "div" : "a");
+  bar.id = "sfTestBar"; bar.textContent = SF_TEST_WORDS;
+  if (here) bar.setAttribute("role", "note");
+  else { bar.href = "testing.html"; var go = document.createElement("span"); go.textContent = "What\u2019s new"; bar.appendChild(document.createTextNode(" \u00B7 ")); bar.appendChild(go); }
   document.body.insertBefore(bar, document.body.firstChild);
   document.title = "TEST · " + document.title;
 }
@@ -137,7 +143,7 @@ function sfMarkPdf(PDFLib, doc) {
   });
 }
 /* ===== END OF THE SITE BLOCK ===== */
-const SF_COMMON_VERSION = "2026-11-17.1";
+const SF_COMMON_VERSION = "2026-11-19.1";   // 19 Nov: changed in place (the TEST bar opens What's new); its file keeps its name, see testing/README.md §5 (7)
 
 /* the key check: refuses to run with the secret key, which bypasses every security rule */
 function keyProblem(url, key) {

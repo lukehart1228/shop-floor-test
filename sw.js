@@ -3,6 +3,12 @@
    fetched fresh when there's a connection (so updates arrive), the saved copy when
    there isn't. Libraries from the CDN, fonts and icons: saved copy first.
    Database requests are never touched — the app handles those itself.
+   18 Nov (review finding R-31): only a good answer is ever saved. When GitHub answers with an error page instead of
+   the app (a 404 or a 503 during a GitHub Pages incident), the saved copy is shown and stays saved; before, the error
+   page was saved over it and then shown with no connection too. Pages taken off GitHub for good (RETIRED) are the
+   exception: they are never shown from a saved copy, or a retired page would come back to life. The saved copies'
+   name stays shop-floor-shell-v4: a device takes a changed sw.js by itself, and a new name would throw away the
+   saved scripts until the next open with a connection.
    17 Nov: live (…/shop-floor/) and test (…/shop-floor-test/) share one GitHub name, so a browser that opens
    both holds both sites' saved copies side by side. Each helper keeps to its own: its name comes from
    sfName() (unchanged on live, ending -test on test), it clears only its own site's older copies, and it
@@ -97,12 +103,18 @@ function sfTestBar() {
   try { if (window.parent !== window && /[?&]embed=1\b/.test(location.search)) return; } catch (e) {}
   var css = document.createElement("style");
   css.textContent = "#sfTestBar{position:sticky; top:0; z-index:2147483000; height:24px; line-height:24px; text-align:center;"
-    + " background:#FFF4D5; color:#181D2E; border-bottom:2px solid #181D2E; font:700 14px/24px sans-serif; letter-spacing:.06em}"
+    + " background:#FFF4D5; color:#181D2E; border-bottom:2px solid #181D2E; font:700 14px/24px sans-serif; letter-spacing:.06em;"
+    + " display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-decoration:none}"
+    + " a#sfTestBar span{text-decoration:underline; text-underline-offset:3px}"
     + " body>.top, body>header{top:26px !important}"
     + " @media print{html body>#sfTestBar{display:block !important; position:static !important}}";
   document.head.appendChild(css);
-  var bar = document.createElement("div");
-  bar.id = "sfTestBar"; bar.setAttribute("role", "note"); bar.textContent = SF_TEST_WORDS;
+  // 19 Nov: tapping the bar opens What's new and notes (testing.html); on that page it is plain words
+  var here = /(^|\/)testing\.html$/.test(location.pathname);
+  var bar = document.createElement(here ? "div" : "a");
+  bar.id = "sfTestBar"; bar.textContent = SF_TEST_WORDS;
+  if (here) bar.setAttribute("role", "note");
+  else { bar.href = "testing.html"; var go = document.createElement("span"); go.textContent = "What\u2019s new"; bar.appendChild(document.createTextNode(" \u00B7 ")); bar.appendChild(go); }
   document.body.insertBefore(bar, document.body.firstChild);
   document.title = "TEST · " + document.title;
 }
@@ -129,17 +141,31 @@ function sfMarkPdf(PDFLib, doc) {
 
 const SHELL = sfName("shop-floor-shell-v4");   // v4 (21 Oct): the shop's own .js and .css are fetched fresh like pages, so a shared file can change in place; older saved copies are cleared
 const ownSite = (k) => k.startsWith("shop-floor-shell-") && k.endsWith(SF_SITES.test.ending) === (SF_SITE === "test");   // this site's saved copies, never the other's
-const saved = (req) => caches.open(SHELL).then((c) => c.match(req));                                                      // this site's saved copy only
+const good = (hit) => (hit && hit.ok ? hit : undefined);                                                                  // a saved error page (from before 18 Nov) is no saved copy
+const saved = (req) => caches.open(SHELL).then((c) => c.match(req)).then(good);                                           // this site's saved copy only, and only a good one
+const savedLibrary = (req) => caches.open(SHELL).then((c) => c.match(req));                                               // a library's copy may be unreadable (opaque) and still right
 const FILES = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
+// Pages taken off GitHub for good (the kit's testing/RETIRED_PAGES; test_sw_assets.js checks the two lists agree).
+const RETIRED = ["upload.html", "lab.html", "step.html"];
+const retired = (url) => RETIRED.some((p) => url.pathname.endsWith("/" + p));
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
 
+// On taking over: clear this site's older saved copies, any error page an older helper saved, and retired pages.
+const tidy = () => caches.open(SHELL).then((c) => c.keys().then((reqs) => Promise.all(reqs.map((req) =>
+  c.match(req).then((hit) => {
+    const ours = new URL(req.url).origin === self.location.origin;
+    const errorPage = hit && ours && !hit.ok;
+    return (errorPage || (ours && retired(new URL(req.url)))) ? c.delete(req) : false;
+  })))));
+
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys()
     .then((keys) => Promise.all(keys.filter((k) => ownSite(k) && k !== SHELL).map((k) => caches.delete(k))))
-    .then(() => self.clients.claim()));
+    .then(tidy, tidy)
+    .then(() => self.clients.claim(), () => self.clients.claim()));
 });
 
 self.addEventListener("fetch", (e) => {
@@ -150,15 +176,21 @@ self.addEventListener("fetch", (e) => {
   const ours = url.origin === self.location.origin;
   const isPage = ours && (e.request.mode === "navigate" || url.pathname.endsWith(".html") || url.pathname.endsWith("/"));
   const isOurScript = ours && (url.pathname.endsWith(".js") || url.pathname.endsWith(".css"));
+  if (ours && retired(url)) return;                            // a retired page: whatever GitHub says, never a saved copy
   if (isPage || isOurScript) {                                 // fresh when connected, saved copy when not
     e.respondWith(fetch(e.request)
-      .then((r) => { const copy = r.clone(); caches.open(SHELL).then((c) => c.put(e.request, copy)); return r; })
-      .catch(() => saved(e.request).then((hit) => hit || (isPage ? saved("./index.html") : Promise.reject(new Error("offline"))))));
+      .then((r) => {
+        if (r.ok) { const copy = r.clone(); caches.open(SHELL).then((c) => c.put(e.request, copy)); return r; }
+        if (r.status < 400) return r;                          // a redirect or the like: pass it on, save nothing
+        return saved(e.request).then((hit) => hit || r);       // GitHub answered with an error page: the saved copy if there is one
+      })
+      .catch(() => saved(e.request).then((hit) => hit || (isPage ? saved("./index.html") : undefined))
+        .then((hit) => hit || Promise.reject(new Error("offline")))));
     return;
   }
   // a checked library asks for a readable (CORS) copy; a saved copy that can't be read would fail the check, so skip it
   const usable = (hit) => hit && !(e.request.mode === "cors" && hit.type === "opaque");
-  e.respondWith(saved(e.request).then((hit) => usable(hit) ? hit : fetch(e.request).then((r) => {
+  e.respondWith(savedLibrary(e.request).then((hit) => usable(hit) ? hit : fetch(e.request).then((r) => {
     if (r.ok || (r.type === "opaque" && e.request.mode !== "cors")) { const copy = r.clone(); caches.open(SHELL).then((c) => c.put(e.request, copy)); }
     return r;
   }).catch(() => hit || Promise.reject(new Error("offline")))));
