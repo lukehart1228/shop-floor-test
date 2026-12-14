@@ -48,9 +48,17 @@ var SF_WHATS_NEW = {
       tries: [
         { key: "a", text: "On the test office, ☰ Project Handoff: the bottom line says the page reads zips in formats 1 to 4." },
         { key: "b", text: "Drop a job’s zip you’ve dropped before (format 3): it still drops as it did." },
-        { key: "c", text: "With a format 4 zip from the processor: the plan lists each .btdp going to the Bend-Tech and its STEP under Backups, filed and not sent." } ] }
+        { key: "c", text: "With a format 4 zip from the processor: the plan lists each .btdp going to the Bend-Tech and its STEP under Backups, filed and not sent." } ] },
+    { key: "metal-nest", title: "Nest: the Dragon’s computer plans every job’s parts and writes the nest file", when: "On test from 14 Dec",
+      what: "Machine files on the Bend-Tech gains a Nest tab. It reads the Dragon part files already in that computer’s folder and lists what’s to cut by tube, every job together. Pick a tube, leave a job out if it’s months off, say what tube there is (the cutoffs measured, and full sticks), and it plans the sticks: cutoffs first, least scrap, a plain part sawn from a tail the Dragon can’t reach. Write the nest saves Dragon’s own nest file into the folder’s Nests folder, checked before it is saved. Each stick is marked Cut when it’s done, and only then does the count move. The office’s ☰ Metal has every part’s count, every nest, and Setup for the stick lengths and the numbers. Live stays as it is until nesting is switched on there. Not proven yet: a nest written this way has been opened in Dragon, but none has been cut.",
+      tries: [
+        { key: "a", text: "On your computer, open the test app’s Machine files page with the test Bend-Tech login, choose the Production TEST folder, and Get files for a job whose zip had Dragon part files. The Nest tab then says how many are to cut." },
+        { key: "b", text: "Nest: pick a tube and add a cutoff, say 96 1/2. The plan draws the stick with its parts and says what’s left over. In the test office, ☰ Metal › Setup, give that tube a stick length (20 ft); back on Nest press Check again and the full-stick box is there." },
+        { key: "c", text: "Tap a job’s chip to leave it out: the plan changes, and it is still left out after you reload the page. Show the parts and type how many of one you already have: To cut goes down by that many." },
+        { key: "d", text: "Write the nest: the screen names the file in Production TEST › Nests. Carry that file to the Dragon’s computer on a stick, open it in Dragon and dry-run it. Tell a chat what Dragon showed: this is the one thing the sandbox can’t try." },
+        { key: "e", text: "Press Cut ✓ on a stick, then Not all of it came off on another and type a smaller number. In the test office, ☰ Metal › To cut shows the counts, and Nests lists the nest stick by stick. Done with this nest gives back what wasn’t cut." } ] }
   ],
   coming: [
-    { title: "Jesse’s page for Metal (lumber pulls, build 2)", what: "Steel pulled at a kiosk of its own: parts from every job nested on the same sticks, sent to the Dragon as one batch." }
+    { title: "QC: a check entered by mistake, and David’s view", what: "An Entered by mistake button for a QC check, and the office’s view of QC for David, before QC is switched on for the floor." }
   ]
 };

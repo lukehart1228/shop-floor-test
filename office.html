@@ -1166,7 +1166,7 @@ function normProject(text) {
 
 /* ---- the screen ---- */
 /* ---- this build (25 Sep): menu, sync alert, find a job, the job page ---- */
-const OFFICE_VERSION = "2026-12-13.3";   // bump with every change (it shows in the ☰ menu and in select * from devices();)
+const OFFICE_VERSION = "2026-12-14.1";   // bump with every change (it shows in the ☰ menu and in select * from devices();)
 const SYNC_ALERT_MINUTES = 60;
 
 // Is the Monday sync healthy? last = the newest log row, good = the newest row that worked.
@@ -1272,12 +1272,15 @@ if (typeof document !== "undefined") (function () {
     { key: "inventory", label: "Inventory", file: "inventory.html", page: "inventory", note: "Month-end counts, scrap rate" },
     // Lumber (13 Dec, lumber pulls build 1 part D): the lumber page, for managers, once the database's inventory switch is on (lumber.sql)
     { key: "lumber", label: "Lumber", file: "lumber.html", page: "lumber", note: "Lumber pulls, offcuts, on hand", lumber: true },
+    // Metal (14 Dec, Dragon nests): the office's side of the Bend-Tech's Nest tab, for managers, once the database's nesting switch is on (metal_nest.sql)
+    { key: "metal", label: "Metal", file: "metal.html", page: "metal", note: "Dragon nests, parts to cut, stick lengths", metal: true },
     // Data (4 Nov; was Pace): every tracked number lives here from now on, each kind as a tab inside data's page (pace.html)
     { key: "pace", label: "Data", file: "pace.html", page: "pace", note: "Pace, time in stage, working days" },
     // Job status is a tab beside Operations (4 Nov), still opened as a section; tab: true keeps it out of the ☰ list
   ];
-  const sectionOf = (k) => SECTIONS.find(x => x.key === k && (!x.lumber || S.lumberOn)) || null;
+  const sectionOf = (k) => SECTIONS.find(x => x.key === k && (!x.lumber || S.lumberOn) && (!x.metal || S.metalOn)) || null;
   const mySections = () => SECTIONS.filter(x => x.lumber ? isManager(S.me) && S.lumberOn          // Lumber: managers, with the inventory switch on
+    : x.metal ? isManager(S.me) && S.metalOn           // Metal: managers, with the nesting switch on
     : x.lab ? !!(S.me && S.me.lab)       // the lab: only logins let in with lab_allow() (lab.sql)
     : isManager(S.me) || (S.me && S.me.scheduler && x.scheduler));
   const secBox = document.createElement("div"); secBox.id = "secs"; secBox.hidden = true; document.body.appendChild(secBox);
@@ -1330,7 +1333,7 @@ if (typeof document !== "undefined") (function () {
     photos: [], photoStatus: null, photoMissing: false, phText: "", phJob: null, viewer: null, arch: null, jobZip: null,
     // this build: the menu, the sync alert, find a job, the job page
     menu: false, sync: null, allJobs: null, jobFind: "", jobView: null, job: null,
-    lumberOn: false, lumberFlags: [],          // 13 Dec: the inventory switch (lumber.sql) and the floor's lumber flags
+    lumberOn: false, metalOn: false, lumberFlags: [],          // 13 Dec: the inventory switch (lumber.sql) and the floor's lumber flags
   };
   // Setup lives in the ☰ menu now (it's the least-used); it still opens as a screen of its own
   // Operations = what used to be Needs you, with Flags; Routine tasks and Departments live in Setup
@@ -1354,7 +1357,8 @@ if (typeof document !== "undefined") (function () {
   // lumber pulls (13 Dec, lumber.sql): with the database's inventory switch on, ☰ Lumber for managers and the floor's lumber flags on
   // Operations (out of boards, bad boards, not enough for every job waiting, a delivery with no bundle range, a sheet counted with no
   // pull). The reorder flag is Purchasing's. A database without lumber.sql, or with the switch off: nothing, as before.
-  async function loadLumberOn() { S.lumberOn = (await quiet(db.rpc("lumber_on", { p_key: "inventory" }))) === true; }
+  async function loadLumberOn() { S.lumberOn = (await quiet(db.rpc("lumber_on", { p_key: "inventory" }))) === true;
+    S.metalOn = (await quiet(db.rpc("metal_nest_on", {}))) === true; }          // 14 Dec: ☰ Metal, with the nesting switch on (metal_nest.sql); quiet without it
   async function loadCounts() {
     const [probs, flags, sup, arr, set, defs, metal, inv] = await Promise.all([
       soft(db.from("v_problems").select("*")), soft(db.from("v_flags").select("*").eq("is_open", true)),
