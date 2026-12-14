@@ -9,39 +9,44 @@
 var SF_WHATS_NEW = {
   release: "On test now; each change goes to the floor the morning after it has been tried here",
   changes: [
-    { key: "notes-page", title: "This page: what’s new and notes", when: "On test from 9 Dec",
-      what: "Tap the TEST bar on any test page to get here. Tick what you tried and leave a note; everyone testing sees the same notes.",
+    { key: "qc-floor", title: "QC at Assembly / QC: each piece checked against its page, section by section, and signed", when: "On test from 14 Dec",
+      what: "On test QC is switched on, so Assembly / QC no longer counts by hand. A sheet's page shows its sections outlined; tap one to zoom to it, then It matches or Something's wrong (a photo and a few words). Each piece needs a photo of it finished, and your signature the first time. Pass sets the count, so the sheet turns turquoise when its last piece passes; Send back logs a Failed QC defect and Re-check opens only what was wrong. A sheet without sections is checked against the whole page. Checks wait on the tablet with no signal. The office's job and item pages, Job status and the floor TV's Coming up show QC 2 of 4; the job page opens the QC record, and the save files it in Job Data once the last piece passes. Live stays as it is until QC is switched on there.",
       tries: [
-        { key: "a", text: "Tap the TEST bar on the tablet page or the office: this page opens." },
-        { key: "b", text: "Add a note on your phone and see it on the computer." },
-        { key: "c", text: "Luke or David: mark a note dealt with, then copy all notes." } ] },
-    { key: "safety", title: "Machine logins read only their own files; the app survives a GitHub error", when: "On test from 9 Dec",
-      what: "Two safety fixes. Nothing should look different to anyone, so the test is that everything still works.",
+        { key: "a", text: "On the test tablet, signed in as Assembly / QC, open a job and a sheet: instead of − and +, it says 0 of n passed QC with QC piece 1. Tap it, take the finished photo, sign once, and tap Pass piece 1. The sheet now says QC 1 of n." },
+        { key: "b", text: "QC the next piece but tap Something's wrong: take a photo, type what's wrong, Record it, then Send back. The sheet says Sent back: piece 2, and the defect is on the piece for every department. Tap Re-check piece 2: only what was wrong is open." },
+        { key: "c", text: "Turn the tablet's Wi-Fi off and pass a piece: the sheet says 1 check waiting to send. Turn it back on: it sends and the count moves." },
+        { key: "d", text: "In the test office, open the job: the facts say QC 1 of n, and Status › QC record › Open it downloads the QC record with your line and signature. The TV's Coming up shows QC 1 of n beside the job." },
+        { key: "e", text: "Drop a job's zip whose upload file has qc_sections: the plan says QC sections ride along. Its sheets on the tablet show the outlined sections; a sheet without them shows Checked against the whole page." } ] },
+    { key: "lumber-page", title: "The lumber page: every table started at the lumber tablet", when: "On test from 13 Dec",
+      what: "A page of its own for the lumber tablet (lumber.html). The tables waiting for lumber are listed by Milling’s finish-by date; tap one for its cut list: which bundle and board length, how to cut each board, about how much width, and what happens to the end. It plans against every job waiting and the offcut rack. Type the width pulled and its board feet come off on hand. Also Full Custom’s pulls, the Offcuts rack, On hand with the settings, and Today with Undo and Entered by mistake. Pulls wait on the tablet when there’s no signal. The Lumber login opens it from the tablet app.",
       tries: [
-        { key: "a", text: "The tablet page opens as before: the job list, a job’s sheets, a work order page." },
-        { key: "b", text: "The office opens as before: Jobs, one job, its photos." },
-        { key: "c", text: "Open the test app, close it, turn Wi-Fi off and open it again: it still opens. Turn Wi-Fi back on." } ] },
-    { key: "split", title: "Live and test told apart", when: "On test since 17 Nov",
-      what: "Every page works out from its address whether it is the live app or the test app, and uses only that one’s database.",
+        { key: "a", text: "On the test tablet, sign in with the test Lumber login: the tablet app opens the lumber page. Pick who’s pulling at the top (a manager adds the names on On hand)." },
+        { key: "b", text: "Tap the first table, type a width on its first line and tap Pulled: On hand goes down by its board feet. Then tap Undo within 8 seconds: it goes back." },
+        { key: "c", text: "On a line, tap Can’t use these, then Bad boards, then Plan again without them: the cut list changes to other boards." },
+        { key: "d", text: "Turn the tablet’s Wi-Fi off, pull a line, then turn it back on: the header says 1 waiting to send, then it sends and shows on Today." } ] },
+    { key: "lumber-office", title: "Lumber pulls, the office side: deliveries by bundle, month-end from the pulls, the buying estimate", when: "On test from 13 Dec",
+      what: "Inventory takes each lumber slip with its bundle range (11/12′, 9/10′ …), and a slip without one is flagged until it has one. Month-end goes by the lumber page’s pulls for sheets uploaded from now on, so those have no Not pulled tick; Results shows each lumber count’s gap from on hand and exports the pull log for a chat. Project Handoff keeps each top’s sizes when a job’s upload file has them. Purchasing’s Buy has the lumber buying estimate, marked Estimate, and the reorder flag for long stock. In the office, ☰ Lumber opens the lumber page, and Operations shows the lumber flags.",
       tries: [
-        { key: "a", text: "The TEST bar shows on the tablet page, the office, Delivery and the TV page." },
-        { key: "b", text: "Signing in shows test’s jobs, not the floor’s." },
-        { key: "c", text: "Anything saved from test lands in a folder named Production TEST." } ] },
-    { key: "machine-folder", title: "Machine files: the folder box always fills in", when: "On test from 9 Dec",
-      what: "On 24 Nov the Homag’s Chrome never said which folder it remembered, so the box stayed empty and Get files stayed grey. Now Chrome gets 6 seconds, then the box offers Choose the folder.",
+        { key: "a", text: "Office › ☰ Inventory › This month › Deliveries in: add a lumber slip. It asks for the bundle range; choose 11/12′. Then on the lumber page’s On hand, that wood’s 11/12′ is up by the slip." },
+        { key: "b", text: "Inventory › This month › Roll-over: a sheet uploaded since this went on says Lumber pulled, or No lumber pulled yet, instead of a Not pulled box." },
+        { key: "c", text: "Purchasing › Buy › Lumber: what the loads you get are worth: open it, and on Maple 6/4 type a quote for 11/12′. It says likely a win, likely not, or too close to call." },
+        { key: "d", text: "Office › ☰ Lumber: the lumber page opens inside the office. Operations lists a line the lumber tablet couldn’t use under Lumber." },
+        { key: "e", text: "Inventory › Results: Export lumber pulls downloads this month’s pulls, one row per cut-list line." } ] },
+    { key: "extra-tops", title: "Extra tops: a failed or spare top gets a number and is used first", when: "On test from 13 Dec",
+      what: "Luke and David log a top that failed or was left over on the lumber page’s Extra tops tab (managers only): why, the sheet it came from, wood, usable width and length, and the thickness it will clean up to. It gets the next number (S-001, S-002 …, never reused) and the screen says to write it on the underside and put it on the extra-tops rack. When a table it fits is started, the lumber tablet shows it above the cut list with Use it, Won’t work and Not there. It fits when it’s the same wood, at least as thick, and each way the same size or at least ½″ bigger, so a big top can go into a smaller table or several. The tab keeps the count: reclaimed first, then logged, reused, thrown out or lost, and on the rack. Logging is a record only: remakes are made as before.",
       tries: [
-        { key: "a", text: "On your computer open the test Machine files page (machine.html on the test address): the TEST bar and the Sign in box show." },
-        { key: "b", text: "Only with a machine login on test: sign in, and the box at the top fills in within a few seconds." } ] },
-    { key: "save-silent", title: "The office’s save and Purchasing when Chrome stops answering", when: "On test from 9 Dec; on the floor’s office since 1 Dec",
-      what: "The OneDrive page lists the folders even when Chrome won’t say whether the page may use them, and Save now never sits on Saving… for good. Purchasing loads whatever Chrome does.",
+        { key: "a", text: "In the test office, ☰ Lumber › Extra tops: log a top from a sheet that’s waiting, a little bigger than one of its tops. It says Write S-001 on the underside." },
+        { key: "b", text: "On the test tablet, the list says Extra top may fit beside that sheet. Open it: S-001 is above the cut list. Tap Use it: the cut list now pulls lumber only for the rest. Undo within 8 seconds puts it back." },
+        { key: "c", text: "On another table it fits, tap Won’t work: it isn’t offered there again, but still is for other tables. Today lists it with Entered by mistake." },
+        { key: "d", text: "Back on Extra tops, the count shows the reclaimed percentage; Thrown out on a top takes it off the rack, and Entered by mistake in the list below puts it back." } ] },
+    { key: "dragon-parts", title: "Dragon part files from a job’s zip, and Old revisions on the Dragon’s computer", when: "On test from 12 Dec",
+      what: "A job’s zip can now carry the Dragon’s own part files (.btdp, format 4): they go to the Bend-Tech computer and the STEP beside each is filed as its backup, not sent. On the Bend-Tech, a replaced file moves into an Old revisions folder once the new one is there.",
       tries: [
-        { key: "a", text: "The office’s ☰ menu shows Version 2026-12-01.2." },
-        { key: "b", text: "☰ OneDrive lists your Production TEST folders within a few seconds of opening." },
-        { key: "c", text: "Save now either saves or stops within about 20 seconds with a plain message." },
-        { key: "d", text: "Purchasing opens on Buy within a few seconds." } ] }
+        { key: "a", text: "On the test office, ☰ Project Handoff: the bottom line says the page reads zips in formats 1 to 4." },
+        { key: "b", text: "Drop a job’s zip you’ve dropped before (format 3): it still drops as it did." },
+        { key: "c", text: "With a format 4 zip from the processor: the plan lists each .btdp going to the Bend-Tech and its STEP under Backups, filed and not sent." } ] }
   ],
   coming: [
-    { title: "QC checklist floor screen", what: "Assembly / QC checks each piece against the work order page, section by section, and signs." },
-    { title: "Jesse’s login for the metal shop", what: "Metal’s work orders to look at, and Metal’s Supplies tab to ask for something to be bought." }
+    { title: "Jesse’s page for Metal (lumber pulls, build 2)", what: "Steel pulled at a kiosk of its own: parts from every job nested on the same sticks, sent to the Dragon as one batch." }
   ]
 };

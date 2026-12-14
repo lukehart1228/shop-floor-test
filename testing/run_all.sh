@@ -38,7 +38,7 @@ cp $NEXT/*.html $NEXT/*.js $NEXT/*.css $NEXT/*.png $NEXT/manifest.webmanifest /t
 # 11 Nov: pages taken off GitHub. Listed in OUT/testing/RETIRED_PAGES (one name a line) while the release is being built, so the
 # run sees the repo as it will be; once they're gone from the repo the list does nothing.
 for f in $(cat $OUT/testing/RETIRED_PAGES $REPO/testing/RETIRED_PAGES 2>/dev/null); do rm -f /tmp/allpages/$f; done
-for f in $OUT/testing/tests/*.js $OUT/testing/tests/*.sh $OUT/testing/tests/*.py; do [ -f "$f" ] && cp "$f" $T/ && cp "$f" $B/ 2>/dev/null; done
+for f in $OUT/testing/tests/*.js $OUT/testing/tests/*.sh $OUT/testing/tests/*.py $OUT/testing/tests/*.json; do [ -f "$f" ] && cp "$f" $T/ && cp "$f" $B/ 2>/dev/null; done
 for f in $OUT/testing/helpers/*; do [ -f "$f" ] && cp "$f" $B/; done
 [ -f $OUT/testing/helpers/pgsupa.js ] && cp $OUT/testing/helpers/pgsupa.js $T/
 chmod +x $B/*.sh 2>/dev/null
@@ -87,6 +87,9 @@ run test_direct_counts_off none  F=$NEWSQL/direct_counts_off.sql -- bash $B/test
 run test_checks_clean      none  SQL=$NEWSQL -- bash $B/test_checks_clean.sh
 run test_profile_first     none  F=$NEWSQL/profile_first.sql SQL=$NEWSQL -- bash $B/test_profile_first.sh   # 18 Nov (R-30): a login with no profile reads nothing; everyone with one reads what they did
 run test_testing_page      seed  OUT=$P -- node test_testing_page.js   # 19 Nov: What's new and notes (testing.html, test_notes.sql, the TEST bar link)
+run test_lumber_db         none  F=$NEWSQL/lumber.sql SQL=$NEWSQL -- bash $B/test_lumber_db.sh   # 12 Dec: lumber pulls build 1, the database through the login path
+run test_extra_tops_db     none  F=$NEWSQL/lumber.sql SQL=$NEWSQL -- bash $B/test_extra_tops_db.sh   # 13 Dec: build 3, extra tops through the login path; check_lumber() lines 17 to 21 broken 12 ways
+run test_qc_floor_db       none  F=$NEWSQL/qc_floor.sql SQL=$NEWSQL -- bash $B/test_qc_floor_db.sh   # 13 Dec: the QC floor screen's database through the login path; the old database; check_qc_floor()'s 13 lines broken 22 ways
 fi
 
 # 4. pages, no browser engine (two sections)
@@ -97,6 +100,8 @@ run test_style_same        none  OUT=$P -- node test_style_same.js
 run test_job_status_same   none  OUT=$P -- node test_job_status_same.js   # 11 Nov: office.html's copy of status.html's sentence logic is word for word
 run test_arrow_po_same     none  OUT=$P -- node test_arrow_po_same.js   # 11 Nov: purchasing.html's copy of the Arrow PO PDF and supply-list helpers equal office.html's
 run test_builder_catch     none  OUT=$P -- node test_builder_catch.js   # 2 Nov: real supabase-js requests have no .catch
+run test_lumber_planner    none  OUT=$P -- node test_lumber_planner.js   # 12 Dec: sf-lumber.js, the cut-list planner (nine cases, the benchmark against the best possible cut)
+run test_extra_fit         seed  OUT=$P -- node test_extra_fit.js   # 13 Dec: build 3, the extra-top fit rule: sf-lumber.js and lumber_extra_fit() give the same count
 want test_lab_reference && row test_lab_reference skipped "retired 11 Nov: lab.html left GitHub"
 run test_app_name          none  OUT=$P -- node test_app_name.js   # 4 Nov: the app is called Production
 run test_site_block        none  OUT=$P LIVEREPO=$REPO -- node test_site_block.js   # 17 Nov: the site block, every saved name through sfName(), live's names unchanged
@@ -134,6 +139,11 @@ run test_sw_assets         none  SW=$P/sw.js $PW -- node test_sw_assets.js
 run test_site_split_chromium seed OUT=$P LIVEREPO=$REPO $PW -- node test_site_split_chromium.js   # 17 Nov: live and test in one browser share nothing
 run test_drawing_pictures  seed  PAGE=$PAGE $PW -- node test_drawing_pictures.js
 run test_inv_export       seed  OUT=$P $PW -- node test_inv_export.js   # 4 Nov: Export counts on the Inventory page
+run test_inv_taper        seed  OUT=$P $PW -- node test_inv_taper.js    # 9 Dec: a tapered top counts as its wide end; a size Setup can't fix says the work order
+run test_lumber_page      seed  OUT=$P $PW -- node test_lumber_page.js   # 12 Dec: the lumber page (lumber.html), as the Lumber login, a manager and a supervisor
+run test_extra_tops_page  seed  OUT=$P $PW -- node test_extra_tops_page.js   # 13 Dec: build 3, extra tops: the managers' tab (log, count, record) and Use first on the lumber page
+run test_lumber_login     seed  OUT=$P $PW -- node test_lumber_login.js  # 12 Dec: index.html sends the Lumber login to lumber.html, and doesn't loop with no signal
+run test_lumber_office    seed  OUT=$P $PW -- bash -c "node test_lumber_office.js; TEMPLATE=sync_base_old bash $B/fresh.sh >/dev/null 2>&1; OLDDB=1 node test_lumber_office.js; TEMPLATE=sync_base_new bash $B/fresh.sh >/dev/null 2>&1; OLDPAGES=1 OUT=$REPO node test_lumber_office.js"   # 13 Dec: part D, the office side (Inventory, the drop page's tops, Purchasing's estimate, ☰ Lumber and Operations' flags), switches on and off; then the new pages on the old database, and today's pages on the new one
 fi
 if in_group browser2; then
 run test_pdf_chromium      seed  $PW -- node test_pdf_chromium.js
@@ -155,6 +165,8 @@ fi
 # 1 Nov: the 3D design viewer, on its own: real STEP files through the real engine take a few minutes
 if in_group browser3; then
 run test_design_viewer_chromium seed OUT=$P $PW -- node test_design_viewer_chromium.js
+run test_qc_floor_page    seed  OUT=$P $PW -- bash -c "node test_qc_floor_page.js; TEMPLATE=sync_base_old bash $B/fresh.sh >/dev/null 2>&1; OLDDB=1 node test_qc_floor_page.js"   # 13 Dec: the QC floor screen (tablet, signature, no signal), the office's QC record and its filing, Job status, the TV; then the new pages on the old database
+run test_qc_drop          seed  OUT=$P $PW -- node test_qc_drop.js   # 13 Dec: the drop page saves each sheet's QC sections from the upload file
 fi
 
 if in_group table; then

@@ -89,7 +89,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
 <script src="sf-common-2026-11-17.1.js"></script>
 <script>
-var PAGE_VERSION = "2026-11-24.2";          // this page's version: bump it with every change (it shows in select * from devices();)
+var PAGE_VERSION = "2026-12-03.1";          // this page's version: bump it with every change (it shows in select * from devices();)
 
 /* The Homag router's and the Bend-Tech's computers (Chrome). Files sent from the Prototype lab wait here; Get files saves
    them into the folder chosen on this computer, checks each against its fingerprint, records the pickup, and clears the
@@ -231,7 +231,7 @@ if (typeof document !== "undefined") (function () {
   const SORTED = { bendtech: true, homag: false };
   const safeName = (x) => String(x || "").replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").replace(/^[\s.]+|[\s.]+$/g, "").slice(0, 80) || "Item";
   function hundreds(project) { const n = parseInt(String(project).replace(/\D/g, ""), 10) || 0; return `${String(Math.floor(n / 100) * 100).padStart(3, "0")}s`; }
-  async function projectFolder(parent, project) {
+  async function projectFolder(parent, project, make = true) {
     // a folder already starting with the job number (someone may have added the job's name) is used, not doubled
     const want = String(project).toUpperCase(); const found = [];
     for await (const [name, h] of parent.entries()) {
@@ -241,6 +241,7 @@ if (typeof document !== "undefined") (function () {
     }
     found.sort((a, b) => (a[0].toUpperCase() === want ? -1 : 0) - (b[0].toUpperCase() === want ? -1 : 0) || a[0].localeCompare(b[0]));
     if (found.length) return found[0];
+    if (!make) return [null, null];
     return [project, await parent.getDirectoryHandle(project, { create: true })];
   }
   let savedWhere = "";
@@ -253,6 +254,59 @@ if (typeof document !== "undefined") (function () {
     const idir = await pd.getDirectoryHandle(iname, { create: true });
     savedWhere = `${h} › ${pname} › ${iname}`;
     return { folder: idir, where: savedWhere };
+  }
+
+  // ---------- Old revisions (3 Dec, Luke) ----------
+  // On the Bend-Tech, once a part's newer revision is on this computer, the replaced file it got before is moved out of the
+  // item folder into "Old revisions" inside it, so only the file to cut sits beside the item's other parts (on PROJ-00419 the
+  // old Leg, Rail and Cross Member had to be deleted by hand so nobody cut them). Moved = copied, read back byte for byte, then
+  // taken out of the item folder: nothing is thrown away. A file that isn't there (moved by hand, or saved elsewhere) is left
+  // alone. Folders are never made for it. The router's folder stays flat and is never touched.
+  const OLD = "Old revisions";
+  const notThere = (e) => e && (e.name === "NotFoundError" || e.name === "TypeMismatchError");
+  const sameBytes = (a, b) => { if (a.byteLength !== b.byteLength) return false; for (let i = 0; i < a.byteLength; i++) if (a[i] !== b[i]) return false; return true; };
+  async function existingItemFolder(r) {
+    try {
+      const h = hundreds(r.project_id), hd = await dir.getDirectoryHandle(h);
+      const [pname, pd] = await projectFolder(hd, r.project_id, false);
+      if (!pd) return null;
+      const iname = safeName(r.item_id);
+      return { folder: await pd.getDirectoryHandle(iname), where: `${h} › ${pname} › ${iname}` };
+    } catch (e) { if (notThere(e)) return null; throw e; }
+  }
+  async function moveToOld(idir, name) {
+    let fh; try { fh = await idir.getFileHandle(name); } catch (e) { if (notThere(e)) return false; throw e; }
+    const bytes = new Uint8Array(await (await fh.getFile()).arrayBuffer());
+    const od = await idir.getDirectoryHandle(OLD, { create: true });
+    for (let n = 1, target = name; ; n++, target = name.replace(/(\.[^.]+)?$/, ` (${n})$1`)) {
+      let have = null;
+      try { have = new Uint8Array(await (await (await od.getFileHandle(target)).getFile()).arrayBuffer()); } catch (e) { if (!notThere(e)) throw e; }
+      if (have && sameBytes(have, bytes)) { await idir.removeEntry(name); return true; }   // already in Old revisions, the same
+      if (have) continue;                                                                   // another file by that name: the next name
+      const th = await od.getFileHandle(target, { create: true });
+      const w = await th.createWritable(); await w.write(bytes); await w.close();
+      if (!sameBytes(new Uint8Array(await (await th.getFile()).arrayBuffer()), bytes)) throw new Error("the copy in Old revisions didn’t match, so the old file was left where it was");
+      await idir.removeEntry(name);
+      return true;
+    }
+  }
+  async function tidyOld() {
+    if (!canFolder || !dir || !SORTED[machine] || perm === "denied" || perm === "prompt") return [];
+    const newest = new Map(), out = [];
+    for (const r of rows) { const k = [r.project_id, r.item_id, r.part].join("|"); if (r.stored_at && (!newest.has(k) || r.rev > newest.get(k).rev)) newest.set(k, r); }
+    for (const r of rows) {
+      if (!r.picked_up_at || !r.replaced_by) continue;
+      const n = newest.get([r.project_id, r.item_id, r.part].join("|"));
+      if (!n || n.id === r.id || !n.picked_up_at) continue;          // the newer revision isn't on this computer yet: the old one stays put
+      try {
+        const at = await existingItemFolder(r);
+        if (at && await moveToOld(at.folder, r.file_name))
+          out.push(`<li><span class="fname">${esc(r.file_name)}<span class="meta">Revision ${r.rev}, replaced by revision ${n.rev}</span></span><span class="tag ok">Moved into ${esc(at.where)} › ${OLD}</span></li>`);
+      } catch (e) {
+        out.push(`<li><span class="fname">${esc(r.file_name)}<span class="meta">Replaced by revision ${n.rev}, but not moved: ${esc(e.message || e)}. Don’t use it.</span></span><span class="tag warn">Not moved</span></li>`);
+      }
+    }
+    return out;
   }
 
   // ---------- Get files ----------
@@ -289,8 +343,11 @@ if (typeof document !== "undefined") (function () {
         if (perm !== "granted") break;
       }
     }
-    $("results").innerHTML = out.length ? `<h3 style="margin-top:16px">Just now</h3><ul class="files">${out.join("")}</ul>` : "";
-    busy = false; await refresh();
+    await refresh();                                  // the list as it is now, with what was just got
+    const moved = await tidyOld();                    // 3 Dec: then replaced files out of the item folders, into Old revisions
+    const all = out.concat(moved);
+    $("results").innerHTML = all.length ? `<h3 style="margin-top:16px">Just now</h3><ul class="files">${all.join("")}</ul>` : "";
+    busy = false; renderWaiting();
   }
 })();
 </script>
