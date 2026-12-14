@@ -90,6 +90,7 @@ run test_testing_page      seed  OUT=$P -- node test_testing_page.js   # 19 Nov:
 run test_lumber_db         none  F=$NEWSQL/lumber.sql SQL=$NEWSQL -- bash $B/test_lumber_db.sh   # 12 Dec: lumber pulls build 1, the database through the login path
 run test_extra_tops_db     none  F=$NEWSQL/lumber.sql SQL=$NEWSQL -- bash $B/test_extra_tops_db.sh   # 13 Dec: build 3, extra tops through the login path; check_lumber() lines 17 to 21 broken 12 ways
 run test_qc_floor_db       none  F=$NEWSQL/qc_floor.sql SQL=$NEWSQL -- bash $B/test_qc_floor_db.sh   # 13 Dec: the QC floor screen's database through the login path; the old database; check_qc_floor()'s 13 lines broken 22 ways
+run test_metal_nest_db     none  F=$NEWSQL/metal_nest.sql SQL=$NEWSQL -- bash $B/test_metal_nest_db.sh   # 14 Dec: Dragon nests, the database through the login path; the old database; check_metal_nest()'s 11 lines broken 20 ways
 fi
 
 # 4. pages, no browser engine (two sections)
@@ -102,6 +103,7 @@ run test_arrow_po_same     none  OUT=$P -- node test_arrow_po_same.js   # 11 Nov
 run test_builder_catch     none  OUT=$P -- node test_builder_catch.js   # 2 Nov: real supabase-js requests have no .catch
 run test_lumber_planner    none  OUT=$P -- node test_lumber_planner.js   # 12 Dec: sf-lumber.js, the cut-list planner (nine cases, the benchmark against the best possible cut)
 run test_extra_fit         seed  OUT=$P -- node test_extra_fit.js   # 13 Dec: build 3, the extra-top fit rule: sf-lumber.js and lumber_extra_fit() give the same count
+run test_nest_port         none  OUT=$P -- node test_nest_port.js   # 14 Dec: sf-nest.js against the processor's reference and the files Dragon saved (byte for byte), and the planner
 want test_lab_reference && row test_lab_reference skipped "retired 11 Nov: lab.html left GitHub"
 run test_app_name          none  OUT=$P -- node test_app_name.js   # 4 Nov: the app is called Production
 run test_site_block        none  OUT=$P LIVEREPO=$REPO -- node test_site_block.js   # 17 Nov: the site block, every saved name through sfName(), live's names unchanged
@@ -168,6 +170,7 @@ if in_group browser3; then
 run test_design_viewer_chromium seed OUT=$P $PW -- node test_design_viewer_chromium.js
 run test_qc_floor_page    seed  OUT=$P $PW -- bash -c "node test_qc_floor_page.js; TEMPLATE=sync_base_old bash $B/fresh.sh >/dev/null 2>&1; OLDDB=1 node test_qc_floor_page.js"   # 13 Dec: the QC floor screen (tablet, signature, no signal), the office's QC record and its filing, Job status, the TV; then the new pages on the old database
 run test_qc_drop          seed  OUT=$P $PW -- node test_qc_drop.js   # 13 Dec: the drop page saves each sheet's QC sections from the upload file
+run test_metal_nest_page  seed  OUT=$P $PW -- bash -c "node test_metal_nest_page.js; TEMPLATE=sync_base_old bash $B/fresh.sh >/dev/null 2>&1; OLDDB=1 node test_metal_nest_page.js"   # 14 Dec: the Nest tab on the Bend-Tech's page with real part files and a real folder, the office's Metal page; then the new page on the old database
 fi
 
 if in_group table; then
