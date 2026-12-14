@@ -20,7 +20,11 @@
 --     the TV, Pace, finish-by dates and the checks don't change. It reads
 --     what the lumber page needs and records pulls, nothing else.
 --     Who's pulling wood: a list the managers keep; every pull names one.
---  3. Bundle ranges (7/8', 11/12' …), the rules to tune (15% allowance,
+--     (14 Dec) The Lumber tab: select set_lumber_tab('address'); gives a
+--     floor login (Sam's) a Lumber tab on the tablet app, first in its list,
+--     that opens the same page inside the app; it keeps its departments.
+--     Managers have it too. It shows while the inventory switch is on.
+--  3. Bundle ranges (7/8', 11/12' …), the rules to tune (13% allowance,
 --     6 weeks, long-stock premiums …), and the 13'+ minimums.
 --  4. The table history and the offcut sizes it gives (rack targets).
 --  5. Each top's sizes, from the job zip (sheet_tops); a sheet without
@@ -133,10 +137,25 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from lumber_logins l join profiles p on p.id = l.user_id
                   where l.user_id = auth.uid() and l.active and p.active);
 $$;
--- the lumber page: the Lumber login, or a manager
+-- 14 Dec: the Lumber tab. A floor login (Sam's, say) can be given a Lumber tab on the tablet app, first in its list, beside
+-- its own departments: it opens the same lumber page inside the app. Lumber isn't a floor department (no counts, no TV,
+-- Pace or finish-by dates), and the login keeps its departments. Managers have the tab too. It shows while the inventory
+-- switch is on, so live's tablets don't change until Luke turns lumber on.   select set_lumber_tab('address');
+create table if not exists lumber_tabs (
+  user_id     uuid primary key references profiles(id),
+  active      boolean not null default true,
+  set_by_name text not null,
+  set_at      timestamptz not null default now()
+);
+create or replace function lumber_tab() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from lumber_tabs t join profiles p on p.id = t.user_id
+                  where t.user_id = auth.uid() and t.active and p.active);
+$$;
+-- the lumber page: the Lumber login, a login given the Lumber tab, or a manager
 create or replace function lumber_ok() returns boolean
 language sql stable security definer set search_path = public as $$
-  select am_lumber() or is_manager();
+  select am_lumber() or lumber_tab() or is_manager();
 $$;
 
 -- SQL Editor only. Make the login in Supabase first (Authentication, Add user), then:
@@ -170,6 +189,44 @@ begin
   return format('%s now opens the lumber page (lumber.html) and nothing else. Add the names of who pulls wood on the lumber page''s Settings, signed in as a manager.',
                 coalesce(v.full_name, 'Lumber tablet'));
 end $$;
+
+-- SQL Editor only. A floor login gets a Lumber tab on the tablet app (it keeps its departments):
+--   select set_lumber_tab('sam@…');          and to take it away:   select set_lumber_tab('sam@…', false);
+create or replace function set_lumber_tab(p_email text, p_on boolean default true) returns text
+language plpgsql security definer set search_path = public as $$
+declare v_user uuid; v profiles;
+begin
+  select id into v_user from auth.users where lower(email) = lower(trim(p_email));
+  if v_user is null then
+    raise exception 'No login has the address %. Check the address (it is the one the login signs in with).', p_email;
+  end if;
+  select * into v from profiles where id = v_user;
+  if not coalesce(p_on, true) then
+    update lumber_tabs set active = false, set_by_name = my_name(), set_at = now() where user_id = v_user and active;
+    return format('%s no longer has the Lumber tab. It goes from the tablet the next time the app is opened.', coalesce(v.full_name, p_email));
+  end if;
+  if v.id is null then raise exception 'That login has no profile yet. Give it its departments first, then run this again.'; end if;
+  if v.role in ('manager', 'admin') then raise exception '% is a manager. Managers already have the Lumber tab.', v.full_name; end if;
+  if exists (select 1 from lumber_logins l where l.user_id = v_user and l.active) then
+    raise exception '% is the Lumber login. It opens the lumber page by itself.', v.full_name;
+  end if;
+  if coalesce(v.look_up, false) then raise exception '% is a look-up login. The Lumber tab is for a login that works on the floor.', v.full_name; end if;
+  if cardinality(coalesce(v.departments, '{}')) = 0 then
+    raise exception '% has no department of its own on the tablet. Give it one first, or make a Lumber login of its own with set_lumber_login.', v.full_name;
+  end if;
+  if not v.active then raise exception '% is switched off. Switch the login back on first.', v.full_name; end if;
+  insert into lumber_tabs (user_id, active, set_by_name) values (v_user, true, my_name())
+  on conflict (user_id) do update set active = true, set_by_name = excluded.set_by_name, set_at = now();
+  return format('%s now has a Lumber tab on the tablet app, first in its list, beside its own departments. %s',
+                v.full_name, case when lumber_on('inventory') then 'It shows the next time the app is opened (or within a few minutes).'
+                                  else 'It shows once the inventory switch is on: select lumber_switch(''inventory'', true);' end);
+end $$;
+
+-- the tablet app: does this login get the Lumber tab now? (The Lumber login is sent to the lumber page instead.)
+create or replace function lumber_tab_shows() returns boolean
+language sql stable security definer set search_path = public as $$
+  select not am_lumber() and (lumber_tab() or is_manager()) and lumber_on('inventory');
+$$;
 
 create table if not exists lumber_pullers (
   id              uuid primary key default gen_random_uuid(),
@@ -243,7 +300,7 @@ create index if not exists lumber_rules_key_idx on lumber_rules (key, set_at des
 -- the starting values (Lumber pulls tab, 12 Dec), only for a rule that has none yet
 create or replace function lumber_rule_limits() returns table (key text, starting numeric, low numeric, high numeric, words text)
 language sql immutable as $$
-  values ('allowance',  0.15, 0,    0.5, 'Extra width pulled for ripping, jointing and defects (0.15 = 15%)'),
+  values ('allowance',  0.13, 0,    0.5, 'Extra width pulled for ripping, jointing and defects (0.13 = 13%)'),
          ('trim',       4,    0,    12,  'Inches lost from each board''s length (usable = length − this)'),
          ('short_share',0.22, 0,    0.5, 'Share of the shorter length in a mixed bundle (0.22 = 22%)'),
          ('keep_weeks', 6,    0,    52,  'Offcut rack target: weeks of each size''s usual use'),
@@ -264,6 +321,12 @@ $$;
 insert into lumber_rules (key, value, set_by_name)
 select l.key, l.starting, 'Starting value' from lumber_rule_limits() l
  where not exists (select 1 from lumber_rules r where r.key = l.key);
+-- 14 Dec (Luke): the width allowance starts at 13%, not 15%. A database still on the old starting value moves to 13%;
+-- one where a manager has set the allowance on the lumber page keeps theirs. A second run changes nothing.
+insert into lumber_rules (key, value, set_by_name)
+select 'allowance', 0.13, 'Starting value (13%, 14 Dec)'
+  from (select value, set_by_name from lumber_rules where key = 'allowance' order by set_at desc, id desc limit 1) cur
+ where cur.value = 0.15 and cur.set_by_name = 'Starting value';
 
 create or replace view v_lumber_rules with (security_invoker = true) as
 select distinct on (r.key) r.key, r.value, r.set_by_name, r.set_at, l.starting, l.low, l.high, l.words,
@@ -2710,12 +2773,12 @@ end $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['lumber_switches', 'lumber_logins', 'lumber_pullers', 'lumber_ranges', 'lumber_rules', 'lumber_minimums',
+  foreach t in array array['lumber_switches', 'lumber_logins', 'lumber_tabs', 'lumber_pullers', 'lumber_ranges', 'lumber_rules', 'lumber_minimums',
                            'lumber_history', 'lumber_homes', 'sheet_tops', 'lumber_start', 'lumber_receipt_ranges', 'lumber_pulls',
                            'lumber_pull_sheets', 'lumber_rack', 'lumber_adjust', 'lumber_releases', 'lumber_extra_tops', 'lumber_extra_events'] loop
     execute format('alter table %I enable row level security', t);
     execute format('drop policy if exists read_%s on %I', t, t);
-    if t = 'lumber_logins' then
+    if t in ('lumber_logins', 'lumber_tabs') then
       execute format('create policy read_%s on %I for select to authenticated using (is_manager())', t, t);
     else
       execute format('create policy read_%s on %I for select to authenticated using (lumber_ok())', t, t);
@@ -2737,7 +2800,7 @@ do $$
 declare f text;
 begin
   -- the pages call these; each checks who is asking
-  foreach f in array array['lumber_on(text)', 'lumber_on_since(text)', 'am_lumber()', 'lumber_ok()', 'lumber_data()',
+  foreach f in array array['lumber_on(text)', 'lumber_on_since(text)', 'am_lumber()', 'lumber_tab()', 'lumber_tab_shows()', 'lumber_ok()', 'lumber_data()',
     'lumber_pull_save(uuid, jsonb)', 'lumber_undo(uuid)', 'lumber_mistake(text, uuid, text)', 'lumber_rack_save(uuid, jsonb)',
     'lumber_release_save(uuid, jsonb)', 'lumber_puller_save(uuid, text, boolean)', 'lumber_rule_save(text, numeric)',
     'lumber_minimum_save(uuid, numeric)', 'set_sheet_tops(uuid, jsonb)', 'add_lumber_receipt(date, text, uuid, numeric, text, text, uuid)',
@@ -2751,7 +2814,7 @@ begin
     execute format('grant execute on function %s to authenticated', f);
   end loop;
   -- only lumber_data() and the writes call these, or the SQL Editor
-  foreach f in array array['lumber_switch(text, boolean)', 'set_lumber_login(text, boolean)', 'lumber_queue()', 'lumber_sheets()', 'lumber_today()',
+  foreach f in array array['lumber_switch(text, boolean)', 'set_lumber_login(text, boolean)', 'set_lumber_tab(text, boolean)', 'lumber_queue()', 'lumber_sheets()', 'lumber_today()',
     'lumber_tops_for(uuid)', 'lumber_rack_width(uuid, numeric)', 'lumber_puller(uuid)', 'lumber_void(uuid[], text, text)',
     'lumber_extra_status(uuid)', 'lumber_extra_sheet(uuid, integer)'] loop
     execute format('revoke all on function %s from public, anon, authenticated', f);
@@ -2773,9 +2836,11 @@ declare
   tbl text; bad text := ''; v_rec uuid; v_mid timestamptz; v_day date;
   -- extra tops (build 3)
   v_job2 uuid; v_wo2 uuid; x1 uuid; x2 uuid; x3 uuid; v_n0 int; t0 jsonb; t1 jsonb; v1 jsonb; v3 jsonb; v_xl uuid; v_xl2 uuid; e1 uuid; v_q int;
+  -- the Lumber tab (14 Dec)
+  tb_shows boolean; tb_lumber boolean; tb_off boolean; tb_gone boolean; tb_lum boolean; tb_mgr boolean; tb_depts jsonb; tb_rack jsonb;
 begin
   -- 1: every lumber table fenced like the rest
-  foreach tbl in array array['lumber_switches', 'lumber_logins', 'lumber_pullers', 'lumber_ranges', 'lumber_rules', 'lumber_minimums',
+  foreach tbl in array array['lumber_switches', 'lumber_logins', 'lumber_tabs', 'lumber_pullers', 'lumber_ranges', 'lumber_rules', 'lumber_minimums',
                              'lumber_history', 'lumber_homes', 'sheet_tops', 'lumber_start', 'lumber_receipt_ranges', 'lumber_pulls',
                              'lumber_pull_sheets', 'lumber_rack', 'lumber_adjust', 'lumber_releases', 'lumber_extra_tops', 'lumber_extra_events'] loop
     if to_regclass('public.' || tbl) is null then bad := bad || tbl || ' is missing. '; continue; end if;
@@ -2825,6 +2890,7 @@ begin
     -- a supervisor stands in for the Lumber login; a name to pull under; the switches on, from an hour ago
     update profiles set departments = '{}', look_departments = '{}' where id = lum;
     insert into lumber_logins (user_id, set_by_name) values (lum, 'check') on conflict (user_id) do update set active = true;
+    update lumber_tabs set active = false where user_id in (lum, sup2);     -- 14 Dec: neither starts with a Lumber tab
     insert into lumber_pullers (name, added_by_name) values ('Zz Check Puller', 'check') returning id into v_puller;
     update lumber_switches set is_on = true, set_at = v_mid - interval '1 day' where key in ('inventory', 'drop', 'purchasing');
     v_rng := '11/12'''; v_single := '8''';
@@ -3336,10 +3402,45 @@ begin
     end;
     res := res || check_row(21, 'The extra-tops count: reclaimed (the board feet of the tables extra tops went into, over every top logged that year) first, then logged, reused, thrown out or lost, and on the rack', coalesce(ok, false), msg);
 
+    -- 22: the Lumber tab (14 Dec): a floor login given it works the lumber page and keeps its departments
+    begin
+      if sup2 is null then raise exception 'No second supervisor with a department to try it with.'; end if;
+      m := 0;
+      begin perform set_lumber_tab((select email from auth.users where id = lum));     -- the Lumber login, refused for being it
+      exception when others then if sqlerrm like '%is the Lumber login%' then m := m + 1; end if; end;
+      begin perform set_lumber_tab((select email from auth.users where id = mgr));     -- a manager, refused for being one
+      exception when others then if sqlerrm like '%is a manager%' then m := m + 1; end if; end;
+      select to_jsonb(departments) into tb_depts from profiles where id = sup2;
+      perform set_lumber_tab((select email from auth.users where id = sup2));
+      perform set_config('request.jwt.claims', json_build_object('sub', sup2, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      tb_shows := lumber_tab_shows(); tb_lumber := am_lumber();
+      n := jsonb_array_length(lumber_data() -> 'queue');
+      tb_rack := lumber_rack_save(gen_random_uuid(), jsonb_build_object('puller_id', v_puller, 'kind', 'added', 'item_id', it, 'len_in', 31, 'width_in', 1));
+      execute 'reset role';
+      update lumber_switches set is_on = false where key = 'inventory';
+      execute 'set local role authenticated'; tb_off := not lumber_tab_shows(); execute 'reset role';
+      update lumber_switches set is_on = true where key = 'inventory';
+      perform set_lumber_tab((select email from auth.users where id = sup2), false);
+      execute 'set local role authenticated';
+      begin perform lumber_data(); tb_gone := false; exception when insufficient_privilege then tb_gone := true; end;
+      execute 'reset role';
+      perform set_config('request.jwt.claims', json_build_object('sub', lum, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated'; tb_lum := lumber_tab_shows(); execute 'reset role';
+      perform set_config('request.jwt.claims', json_build_object('sub', mgr, 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated'; tb_mgr := lumber_tab_shows(); execute 'reset role';
+      ok := m = 2 and tb_shows and not tb_lumber and n >= 0 and coalesce((tb_rack ->> 'ok')::boolean, false) and tb_off and tb_gone and not tb_lum and tb_mgr
+            and (select to_jsonb(departments) from profiles where id = sup2) = tb_depts;
+      msg := format('Expected set_lumber_tab() to refuse the Lumber login and a manager (refused %s of 2); the floor login given the tab to see it (%s), not be sent away as the Lumber login (%s), read the page and add to the rack (%s), keep its departments (%s), lose the tab with the inventory switch off (%s) and be refused once it''s taken away (%s); the Lumber login not to get the tab (%s) and a manager to (%s).',
+                    m, tb_shows, tb_lumber, tb_rack ->> 'ok', (select to_jsonb(departments) from profiles where id = sup2) = tb_depts, tb_off, tb_gone, tb_lum, tb_mgr);
+    exception when others then execute 'reset role'; ok := false; msg := 'Error: ' || sqlerrm;
+    end;
+    res := res || check_row(22, 'The Lumber tab: a floor login given it (set_lumber_tab, SQL Editor only) works the lumber page inside the tablet app and keeps its own departments; managers have it; it shows while the inventory switch is on; the Lumber login goes to its own page instead', coalesce(ok, false), msg);
+
     raise exception 'undo' using errcode = 'P0099';
   exception
     when sqlstate 'P0099' then null;
-    when others then res := res || check_row(22, 'The check ran to its end', false, 'Error: ' || sqlerrm);
+    when others then res := res || check_row(23, 'The check ran to its end', false, 'Error: ' || sqlerrm);
   end;
   perform set_config('request.jwt.claims', '', true);
   return query select (x->>'step')::int, x->>'name', x->>'result', x->>'msg' from jsonb_array_elements(res) x;

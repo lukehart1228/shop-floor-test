@@ -147,6 +147,27 @@ td:first-child,th:first-child,td:last-child,th:last-child{text-align:left}
 .rackt small{display:block;color:var(--ink2);font-size:13px;font-weight:400;font-family:Barlow,sans-serif}
 .rackt td:last-child{text-align:left;min-width:130px}
 .cl .sbar span{color:#fff}.cl .sbar span.left{color:var(--ink2)}.cl .sbar span.left.keep{color:var(--teal-ink)}
+/* 14 Dec (Luke): a quieter cut list. The board at its own length; pieces split by a thin white line; the kept end teal; the spare hatched and named */
+.sbar{width:100%;height:44px}
+.sbar span.pc{box-shadow:inset -2px 0 #fff;font-size:15px}
+.sbar span.spare{flex:1 0 auto;background:repeating-linear-gradient(45deg,#D8D2C0 0 5px,#F4F1E8 5px 10px);color:var(--midnight)}
+.sbar span.spare b{background:#F4F1E8;border-radius:4px;padding:1px 6px;font-size:14px}
+.sbar span.left.keep{font-size:15px}
+.spareline{margin:0 0 6px;font-size:16px;color:var(--ink2)}.spareline b{color:var(--midnight)}
+.clh b{font-size:24px}.clh .from{color:var(--ink2);font-size:16px}
+.go.target{margin-top:4px;font-size:19px}.go.target .small{font-size:15px;color:var(--ink2)}
+/* the table in hand: its work order page beside the cut list on a wide screen, above it on a narrow one */
+.pullgrid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:16px;align-items:start;margin-top:14px}
+.pullgrid .cutside>.note:first-child{margin-top:0}
+.wohead+.wohead{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.wopage{display:block;width:100%;margin-top:10px;padding:0;border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden;cursor:zoom-in}
+.wopage img{display:block;width:100%;height:auto}
+.wopage.none{cursor:default}
+.wofall{margin:0;padding:12px 14px;font-size:17px;text-align:left}.wofall small{color:var(--ink2);font-size:14px}
+.bigpage{position:fixed;inset:0;z-index:60;background:rgba(24,29,46,.92);border:0;padding:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:zoom-out}
+.bigpage img{max-width:100%;max-height:calc(100vh - 60px);background:#fff;border-radius:6px}
+.bigpage span{color:#FFF4D5;font-size:15px}
+@media(max-width:900px){.pullgrid{grid-template-columns:1fr}}
 button.sh{width:100%;text-align:left;font:inherit;color:inherit;background:#fff;border:0;border-top:1px solid var(--line);grid-template-columns:auto minmax(0,1fr) auto auto!important}
 button.sh:first-child{border-top:0}
 button.sh:disabled{cursor:default}
@@ -213,7 +234,7 @@ td.l,th.l{text-align:left;white-space:normal}
 <script src="sf-common-2026-11-17.1.js"></script>
 <script src="sf-lumber.js"></script>
 <script>
-const PAGE_VERSION = "2026-12-13.2";        // this page's version: bump it with every change (it shows in select * from devices();)
+const PAGE_VERSION = "2026-12-14.2";        // this page's version: bump it with every change (it shows in select * from devices();)
 try { window.PAGE_VERSION = PAGE_VERSION; } catch (e) {}   // 13 Dec: the office reads it when this page is open inside it (☰ Lumber)
 
 /* The lumber page (lumber pulls, build 1; Lumber pulls tab in the build spec). Every table is started here: the list of tables
@@ -476,6 +497,34 @@ if (typeof document !== "undefined") (function () {
     const url = snipUrls.get(path), failed = Date.now() - (snipFailed.get(path) || 0) < 60000;
     return `<span class="snip${small ? " sm" : ""}${!url && failed ? " none" : ""}" data-snip="${esc(path)}" aria-hidden="true"${url ? ` style="background-image:url('${url}')"` : ""}></span>`;
   }
+  /** 14 Dec: the table in hand shows its whole work order page (the page is the source; nothing is retyped). Until the page is on
+   *  the tablet, or when it can't be got, the sheet's own sizes stand in. Tap the page for it full size. */
+  const pageUrls = new Map(), pageFailed = new Map();
+  let pageBusy = false;
+  function pageHtml(s) {
+    const path = s.png_path, url = path && pageUrls.get(path), failed = path && Date.now() - (pageFailed.get(path) || 0) < 60000;
+    const stand = `<p class="wofall">${esc(descOf(s))}${path && s.pages_ready && !failed ? "<br><small>Opening the work order page…</small>" : "<br><small>The work order page isn't on this tablet yet.</small>"}</p>`;
+    if (!path || !s.pages_ready) return `<div class="wopage none">${stand}</div>`;
+    return `<button class="wopage" data-page="${esc(path)}" data-act="bigpage" aria-label="The work order page, full size">${url ? `<img alt="Work order page, ${esc(s.project_id)} sheet ${s.sheet_number}" src="${url}">` : stand}</button>`;
+  }
+  async function fillPages() {
+    if (pageBusy) return; pageBusy = true;
+    const failedNow = (path) => Date.now() - (pageFailed.get(path) || 0) < 60000;
+    const each = (path, fn) => app.querySelectorAll("[data-page]").forEach(e => { if (e.dataset.page === path) fn(e); });
+    try {
+      for (;;) {
+        const el = [...app.querySelectorAll("[data-page]")].find(e => !e.querySelector("img") && !failedNow(e.dataset.page)); if (!el) break;
+        const path = el.dataset.page;
+        try {
+          const url = pageUrls.get(path) || URL.createObjectURL(await pageBlob(path)); pageUrls.set(path, url); pageFailed.delete(path);
+          each(path, e => { if (!e.querySelector("img")) e.innerHTML = `<img alt="Work order page" src="${url}">`; });
+        } catch (e) {
+          pageFailed.set(path, Date.now());
+          each(path, x => { const sm = x.querySelector(".wofall small"); if (sm) sm.textContent = "The work order page isn't on this tablet yet."; });
+        }
+      }
+    } finally { pageBusy = false; }
+  }
   async function fillSnips() {
     if (snipBusy) return; snipBusy = true;
     try {
@@ -570,14 +619,26 @@ if (typeof document !== "undefined") (function () {
   function replan(P, L) {
     L = L || buildL(); if (!L) return;
     const planned = {};
-    for (const Q of S.plans) if (Q !== P) for (const l of Q.lines) if (!l.done && l.credit) planned[l.credit.id] = (planned[l.credit.id] || 0) + l.w * l.credit.n;
+    for (const Q of S.plans) if (Q !== P) for (const l of Q.lines) if (!l.done && l.credit) for (const c of (l.credits || [{ credit: l.credit, w: l.w }])) planned[c.credit.id] = (planned[c.credit.id] || 0) + c.w * c.credit.n;
     P.items = groupItems(P, L.RULES);
     const r = LP.planCutList(L.planner, { sp: P.sp, g: P.g, items: P.items }, { excluded: P.excluded, overrideHold: !!P.overrideHold, planned });
     const sig = (l) => l.sid + "|" + l.cut.map(c => c.key + "x" + c.n).join("+");
     const doneLines = P.lines.filter(l => l.done), typed = Object.fromEntries(P.lines.filter(l => !l.done && l.width).map(l => [sig(l), l.width]));
-    P.lines = [...doneLines, ...r.lines.map(l => ({ ...l, lid: lineSeq++, width: typed[sig(l)] || "", save: !!l.credit, last: false, cant: false, reason: "", note: "", err: "", done: null }))];
+    P.lines = [...doneLines, ...mergeKept(r.lines).map(l => ({ ...l, lid: lineSeq++, width: typed[sig(l)] || "", save: !!l.credit, last: false, cant: false, reason: "", note: "", err: "", done: null }))];
     Object.assign(P, { unmet: r.unmet, bf: r.bf, rackBf: r.rackBf, boardIn: r.boardIn, pieceIn: r.pieceIn, oneBf: r.oneBf, tight: r.tight,
       notes: r.kept.map(k => ({ w: k.w, label: sourceLabel(P, k.line, L), sheet: k.sheet })), heldBack: !P.overrideHold && LP.heldFor(L.planner, L.STOCK, P) });
+  }
+  /** 14 Dec: two lines with the same boards and the same cut, each keeping its end, are one job at the bundle. The planner keeps them
+   *  apart when the end counts for one size until that rack is full and then for another (40" tops, then 36"); here they are one line,
+   *  its width the two together, both credits kept underneath (credits) for the planning of other woods. */
+  function mergeKept(lines) {
+    const out = [], sig = (l) => l.sid + "|" + l.cut.map(c => c.key + "x" + c.n).join("+");
+    for (const l of lines) {
+      const m = l.credit && out.find(o => o.credit && sig(o) === sig(l));
+      if (!m) { out.push(l.credit ? { ...l, credits: [{ credit: l.credit, w: l.w }] } : l); continue; }
+      m.w += l.w; m.bf += l.bf; m.credits.push({ credit: l.credit, w: l.w });
+    }
+    return out;
   }
   function replanAll() { const L = buildL(); if (L) S.plans.forEach(P => replan(P, L)); }
   function saveInHand() {
@@ -630,50 +691,60 @@ if (typeof document !== "undefined") (function () {
   // A line that takes 13'+ held at its minimum, for pieces a shorter board could make: only after a lead released it.
   const released = (P, l, L) => !!P.overrideHold && l.kind === "bundle" && L.LONGS.includes(l.id) && ((L.STOCK[l.key] || {}).min || 0) > 0 && !l.cut.some(c => c.start > L.RULES.longPiece);
   const cutTxt = (l) => l.cut.map(c => Array.from({ length: c.n }, () => `${num(c.start)}"`).join(" + ")).join(" + ");
+  /** 14 Dec (Luke): the board at its own length, nothing past its end: each piece, the end kept for the rack or a waiting job (teal),
+   *  and what is spare at the end (hatched): the trim plus an end that isn't kept, which is what can be cut off for end splits. */
+  const SPARE_TIGHT = 6;      // inches: this little to spare, and the line says to pick boards with clean ends
+  const spareOf = (l, R) => (l.credit && l.save ? 0 : Math.max(0, l.R)) + (l.kind === "bundle" ? R.trim : 0);
   function boardBar(P, l, R) {
-    const SC = 192, col = (k) => SIZECOL[Math.max(0, P.items.findIndex(it => it.key === k)) % SIZECOL.length];
-    const segs = l.cut.flatMap(c => Array.from({ length: c.n }, () => `<span style="width:${c.start / SC * 100}%;background:${col(c.key)}">${c.start / SC > 0.09 ? num(c.start) + '"' : ""}</span><i style="width:2px"></i>`)).join("");
-    const keep = l.credit && l.save;
-    const left = l.R > 0.5 ? `<span class="left${keep ? " keep" : ""}" style="width:${l.R / SC * 100}%">${l.R / SC > 0.07 ? num(Math.round(l.R * 10) / 10) + '"' : ""}</span>` : "";
-    const trim = l.kind === "bundle" ? `<span class="grip" style="width:${R.trim / SC * 100}%" title="end trim"></span>` : "";
-    return `<div class="sbar" style="width:${Math.max(18, l.len / SC * 100)}%">${segs}${left}${trim}</div>`;
+    const len = l.len > 0 ? l.len : 1, pct = (x) => `${Math.max(0, x / len * 100)}%`, fits = (x, f) => x / len > f;
+    const col = (k) => SIZECOL[Math.max(0, P.items.findIndex(it => it.key === k)) % SIZECOL.length];
+    const segs = l.cut.flatMap(c => Array.from({ length: c.n }, () => `<span class="pc" style="width:${pct(c.start)};background:${col(c.key)}">${fits(c.start, 0.09) ? num(c.start) + '"' : ""}</span>`)).join("");
+    const keep = l.credit && l.save && l.R > 0.5, spare = spareOf(l, R), rr = (x) => num(Math.round(x * 10) / 10);
+    const kept = keep ? `<span class="left keep" style="width:${pct(l.R)}">${fits(l.R, 0.14) ? `Keep ${rr(l.R)}"` : fits(l.R, 0.07) ? rr(l.R) + '"' : ""}</span>` : "";
+    const sp = spare > 0.25 ? `<span class="spare" style="width:${pct(spare)}">${fits(spare, 0.16) ? `<b>${rr(spare)}" spare</b>` : fits(spare, 0.06) ? `<b>${rr(spare)}"</b>` : ""}</span>` : "";
+    return `<div class="sbar">${segs}${kept}${sp}</div>`;
+  }
+  /** What's spare at the end of each board, in words, so the guys know which boards will do (Luke, 14 Dec). */
+  function spareWords(l, R) {
+    const sp = spareOf(l, R), each = l.kind === "rack" ? "offcut" : "board", rr = num(Math.round(sp * 10) / 10);
+    if (sp <= 0.25) return `<p class="spareline tight"><b>Nothing to spare</b> at the end of each ${each}: pick ${each}s with clean, square ends.</p>`;
+    return sp < SPARE_TIGHT
+      ? `<p class="spareline tight"><b>Only ${rr}" to spare</b> at the end of each ${each}: pick ${each}s with clean ends.</p>`
+      : `<p class="spareline"><b>${rr}" to spare</b> at the end of each ${each}: end splits shorter than that are fine.</p>`;
   }
   const waitingList = (listId) => S.outbox.some(e => e.list_id === listId);
+  /** One line of the cut list (14 Dec, Luke: less on it): Use 9', the board, what's spare, the width to pull, and the box. The whole
+   *  source ("9/10' bundle · 9' boards") rides on the line as data-src, for "Why this plan?" and the tests. */
+  function useWords(P, l, L) {
+    if (l.kind === "rack") return { use: `Use the ${num(l.len)}" offcuts`, from: `offcut rack · ${l.lum}` };
+    const b = (L && L.BUNDLES[l.id]) || [l.ft, l.ft], multi = LP.GROUP_OWN[P.g].length > 1 || l.planed;
+    return { use: `Use ${l.ft}'${multi ? " " + l.lum : ""}`, from: b[0] === b[1] ? `${l.id} rack` : `${l.id} bundle` };
+  }
   function vLine(P, l, L) {
-    const R = L.RULES, rack = l.kind === "rack", ctxt = cutTxt(l);
-    const src = `<div class="clh"><b>${esc(sourceLabel(P, l, L))}</b>${l.planed ? `<span class="pill part">plane down to ${esc(LP.GROUP_WORDS[P.g])}</span>` : ""}${l.held ? '<span class="pill part">held stock, for a long top</span>' : released(P, l, L) ? '<span class="pill part">held stock, released by a lead</span>' : ""}</div>`;
+    const R = L.RULES, rack = l.kind === "rack", ctxt = cutTxt(l), uw = useWords(P, l, L);
+    const pills = `${l.planed ? `<span class="pill part">plane down to ${esc(LP.GROUP_WORDS[P.g])}</span>` : ""}${l.held ? '<span class="pill part">held stock, for a long top</span>' : released(P, l, L) ? '<span class="pill part">held stock, released by a lead</span>' : ""}`;
+    const src = `<div class="clh"><b>${esc(uw.use)}</b><span class="from">${esc(uw.from)}</span>${pills}</div>`;
+    const dsrc = esc(sourceLabel(P, l, L));
     if (l.done) {
       const v = l.doneView || {};
-      return `<div class="cl fin" data-line="${l.lid}">${src}<div class="done">Pulled ${num(v.width)}" · cut ${esc(ctxt)} · ${r1(v.bf)} bd ft${v.end ? ` · ${num(v.end)}" end saved` : ""}${waitingList(l.done) ? " · waiting to send" : ""}</div></div>`;
+      return `<div class="cl fin" data-line="${l.lid}" data-src="${dsrc}">${src}<div class="done">Pulled ${num(v.width)}" · cut ${esc(ctxt)} · ${r1(v.bf)} bd ft${v.end ? ` · ${num(v.end)}" end saved` : ""}${waitingList(l.done) ? " · waiting to send" : ""}</div></div>`;
     }
     const pl = L.planner, h = l.credit && pl.allHomes().find(x => pl.homeId(x) === l.credit.id), Rtxt = num(Math.round(l.R * 10) / 10);
-    let end = "";
-    if (!rack) {
-      if (l.credit && h) {
-        const what = `${WORD[l.credit.n] || l.credit.n} ${esc(l.credit.one)}${l.credit.n > 1 ? "s" : ""}${l.credit.f < 1 ? ", planed down" : ""}`;
-        if (l.credit.queue && h.waiting.length) {
-          const w = h.waiting[0];
-          end = `<label class="off"><input type="checkbox" data-off="${l.lid}" ${l.save ? "checked" : ""}> Save the ${Rtxt}" end of each board for ${esc(w.proj)}${w.code ? ` (${esc(w.code)})` : ""}, which is waiting: it fits ${what}.</label>`;
-        } else {
-          const r = pl.homeRoom(h, pl.rackLevels()[l.credit.id] || 0), roomTops = r ? Math.max(1, Math.floor(r.room / h.avgW)) : 1;
-          end = `<label class="off"><input type="checkbox" data-off="${l.lid}" ${l.save ? "checked" : ""}> Save the ${Rtxt}" end of each board: it fits ${what}. The rack is short of these (room for about ${roomTops} more).</label>`;
-        }
-      } else if (l.R >= 16) {
-        const fitsAny = pl.allHomes().some(x => pl.feedFactor(l.key, x) && x.C <= l.R && pl.isHome(x));
-        end = `<p class="scrapnote">The ${Rtxt}" end is scrap: ${fitsAny ? "no waiting job needs it and the rack already holds enough of every size it fits" : "no waiting job needs it and no size the shop makes often fits it"}.</p>`;
-      } else end = `<p class="scrapnote">${Rtxt}" left per board.</p>`;
-    } else if (l.R > 0.5) end = `<p class="scrapnote">${Rtxt}" left per offcut.</p>`;
+    let keep = "";
+    if (!rack && l.credit && h) {
+      const w = l.credit.queue && h.waiting.length ? h.waiting[0] : null;
+      keep = `<label class="off"><input type="checkbox" data-off="${l.lid}" ${l.save ? "checked" : ""}> Keep the ${Rtxt}" end${l.cut.length > 1 || (l.cut[0] && l.cut[0].n > 1) ? "s" : ""}${w ? ` for ${esc(w.proj)}` : " for the rack"}</label>`;
+    }
     const single = !rack && L.BUNDLES[l.id] && L.BUNDLES[l.id][0] === L.BUNDLES[l.id][1];
     const reasons = [["out", `Out of ${single ? l.id : l.ft + "' boards"}`], ["bad", "Bad boards"], ["other", "Other"]];
     const cant = !rack && l.cant ? `<div class="reasons"><span>Why?</span>${reasons.map(([k, t]) => `<button class="chip" data-act="cant-r" data-l="${l.lid}" data-r="${k}" aria-pressed="${l.reason === k}">${esc(t)}</button>`).join("")}
         ${l.reason === "other" ? `<input class="txt" data-cnote="${l.lid}" placeholder="A few words" maxlength="300" value="${esc(l.note)}">` : ""}
         <button class="ghost" data-act="cant-go" data-l="${l.lid}">Plan again without them</button></div>` : "";
-    return `<div class="cl" data-line="${l.lid}">${src}
-      ${rack ? `<p class="scrapnote" style="margin-top:0">The rack should hold about ${half(l.lot.width)}" of width in these. Use them first.</p>` : ""}
+    return `<div class="cl" data-line="${l.lid}" data-src="${dsrc}">${src}
       ${boardBar(P, l, R)}
-      <p class="sug">Cut each ${rack ? "offcut" : "board"}: <b>${esc(ctxt)}</b></p>
-      ${end}
-      <div class="go"><span>Pull about <span class="n big2">${half(l.w)}"</span> of width${rack ? "" : ` · ${r1(l.bf)} bd ft`}</span></div>
+      ${spareWords(l, R)}
+      ${keep}
+      <div class="go target"><span>Pull <span class="n big2">${half(l.w)}"</span> of width</span>${rack ? `<span class="small">The rack should hold about ${half(l.lot.width)}" of these.</span>` : ""}</div>
       <div class="go"><label for="w${l.lid}">Width pulled</label><input id="w${l.lid}" data-w="${l.lid}" inputmode="decimal" autocomplete="off" value="${esc(l.width)}"><span>in</span>
         <button class="big" data-act="pulled" data-l="${l.lid}">Pulled</button>
         ${rack ? `<button class="ghost" data-act="nothere" data-l="${l.lid}">Not there</button>` : `<button class="whyb" data-act="cant" data-l="${l.lid}">${l.cant ? "Never mind" : "Can't use these"}</button>`}
@@ -709,14 +780,12 @@ if (typeof document !== "undefined") (function () {
   }
   function vPull(L) {
     const R = L.RULES, m = sheetMap(), cur = S.sel.map(k => [k, m.get(k)]).filter(x => x[1]);
-    const projs = new Set(cur.map(([, s]) => s.project_id));
-    const mates = [...m.entries()].filter(([k, s]) => !S.sel.includes(k) && !s.held && projs.has(s.project_id) && !isDone(s, R))
-      .sort((a, b) => a[1].sheet_number - b[1].sheet_number);
+    // 14 Dec (Luke): the table in hand is its work order page; no "Starting more of this job?" (other sheets are started from the list)
     const heads = cur.map(([k, s]) => {
       const sk = piecesOf(s, R).skipped, part = isPart(k) && !isDone(s, R);
       const skipTxt = sk.length ? `<small>Not planned here: ${esc([...new Set(sk.map(x => x.why))].join("; "))}. Tell the office.</small>` : "";
-      return `<div class="jobhead">${snipHtml(s.png_path, s.pages_ready)}<span style="flex:1"><b>${esc(s.item_code || "Sheet " + s.sheet_number)}</b><small>${esc(descOf(s))}</small><small>${esc(s.project_id)} · sheet ${s.sheet_number} · finish by ${esc(fmtDue(s.finish_by))}</small>${skipTxt}</span>
-        ${part ? `<button class="ghost" data-act="finish" data-k="${esc(k)}">Finished with this table</button>` : ""}</div>`;
+      return `<div class="wohead"><div class="jobhead"><span style="flex:1"><b>${esc(s.item_code || "Sheet " + s.sheet_number)}</b><small>${esc(s.project_id)} · sheet ${s.sheet_number} · finish by ${esc(fmtDue(s.finish_by))}</small>${skipTxt}</span>
+        ${part ? `<button class="ghost" data-act="finish" data-k="${esc(k)}">Finished with this table</button>` : ""}</div>${pageHtml(s)}</div>`;
     }).join("");
     const cards = S.plans.map((P, pi) => {
       const tops = P.items.reduce((a, it) => a + it.tops, 0), lums = [...LP.GROUP_OWN[P.g], ...(LP.GROUP_ALSO[P.g] || [])].filter(l => L.STOCK[`${P.sp}|${l}`]);
@@ -740,12 +809,11 @@ if (typeof document !== "undefined") (function () {
     }).join("");
     const left = S.plans.some(P => P.lines.some(l => !l.done));
     return `<button class="ghost" data-act="back">‹ Back to the list</button>
-      <div class="card" style="margin-top:14px">${heads}
-        ${mates.length ? `<div class="reasons" style="margin-top:10px"><span>Starting more of this job?</span>${mates.map(([k, s]) => `<button class="chip" data-act="addsheet" data-k="${esc(k)}">+ ${esc(s.item_code || "Sheet " + s.sheet_number)}</button>`).join("")}</div>` : ""}</div>
-      ${cur.map(([k, s]) => vExtraCard(k, s, L)).join("")}
-      <p class="note">Widths include the ${Math.round(R.allow * 100)}% allowance for ripping, jointing and defects. Each line is one kind of board and how to cut it. Type the width you actually pulled.</p>
+      <div class="pullgrid"><div class="woside"><div class="card">${heads}</div></div>
+      <div class="cutside">${cur.map(([k, s]) => vExtraCard(k, s, L)).join("")}
+      <p class="note">Widths include the ${Math.round(R.allow * 100)}% allowance. Type the width you pulled.</p>
       ${cards || (cur.some(([, s]) => !piecesOf(s, R).pieces.length) ? '<p class="warnbox">Nothing on this table can be planned here. Tell the office.</p>' : '<p class="done">Nothing left to pull for this table.</p>')}
-      ${left ? "" : '<div class="bar"><button class="big" data-act="back">Back to the list</button></div>'}`;
+      ${left ? "" : '<div class="bar"><button class="big" data-act="back">Back to the list</button></div>'}</div></div>`;
   }
   function vStart(L) {
     const R = L.RULES, m = sheetMap(), today = localDay(Date.now()), F = (s) => s.finish_by || "9999-12-31";
@@ -1045,7 +1113,7 @@ if (typeof document !== "undefined") (function () {
   }
   function vProblem() {
     return `<div class="card"><h2>${S.problem.refused ? "This login can't open the lumber page" : "The lumber page can't open"}</h2>
-      <p>${S.problem.refused ? "The lumber page is for the Lumber login and the managers. Sign out, then sign in with the Lumber login, or open the tablet app." : esc(S.problem.words)}</p>
+      <p>${S.problem.refused ? "The lumber page is for the Lumber login, the logins given a Lumber tab and the managers. Sign out, then sign in with the Lumber login, or open the tablet app." : esc(S.problem.words)}</p>
       <p><a href="index.html">Open the tablet app</a></p><button class="ghost" data-act="signout">Sign out</button></div>`;
   }
   function signInView(msg) {
@@ -1089,9 +1157,10 @@ if (typeof document !== "undefined") (function () {
     const L = buildL();
     const body = S.tab === "start" ? (S.mode === "pull" ? vPull(L) : vStart(L)) : S.tab === "free" ? vFree(L) : S.tab === "rack" ? vRack(L) : S.tab === "hand" ? vHand(L)
       : S.tab === "extras" ? vExtras(L) : vToday();
-    app.innerHTML = vBanners() + body + vFoot();
+    app.innerHTML = vBanners() + body + vFoot() + (S.bigPage && pageUrls.get(S.bigPage)
+      ? `<button class="bigpage" data-act="bigclose" aria-label="Close the page"><img alt="Work order page" src="${pageUrls.get(S.bigPage)}"><span>Tap to close</span></button>` : "");
     drawModal();
-    fillSnips();
+    fillSnips(); fillPages();
   }
 
   // ---------- toast and questions ----------
@@ -1130,7 +1199,7 @@ if (typeof document !== "undefined") (function () {
     }
     const save = !rack && !!l.credit && l.save, R1 = Math.round(l.R * 10) / 10;
     let endFor = null;
-    if (save) { const h = L.planner.allHomes().find(x => L.planner.homeId(x) === l.credit.id), w = h && l.credit.queue && h.waiting[0]; endFor = w ? `${w.proj} ${w.code}`.trim() : l.credit.name; }
+    if (save) endFor = [...new Set((l.credits || [{ credit: l.credit }]).map(({ credit }) => { const h = L.planner.allHomes().find(x => L.planner.homeId(x) === credit.id), w = h && credit.queue && h.waiting[0]; return w ? `${w.proj} ${w.code}`.trim() : credit.name; }))].join(" or ");
     const listId = newId(), rel = released(P, l, L);
     const lines = [{ client_id: newId(), line_no: 1, kind: "pull", source: rack ? "rack" : "bundle", item_id: item,
       range_key: rack ? null : l.id, board_ft: rack ? null : l.ft, rack_len_in: rack ? l.len : null, width_in: width, suggested_width_in: Number(half(l.w)),
@@ -1311,7 +1380,9 @@ if (typeof document !== "undefined") (function () {
     if (a === "tab") { S.tab = t.dataset.tab2; render(); }
     else if (a === "open") { S.sel = [t.dataset.k]; startPulls(); render(); scrollTo(0, 0); }
     else if (a === "addsheet") { S.sel = [...S.sel, t.dataset.k]; const keep = Object.fromEntries(S.plans.map(Q => [Q.gk, { excluded: [...Q.excluded], hold: Q.overrideHold }])); startPulls(keep); render(); }
-    else if (a === "back") { backToList(); render(); scrollTo(0, 0); }
+    else if (a === "back") { S.bigPage = null; backToList(); render(); scrollTo(0, 0); }
+    else if (a === "bigpage") { if (pageUrls.get(t.dataset.page)) { S.bigPage = t.dataset.page; render(); } }
+    else if (a === "bigclose") { S.bigPage = null; render(); }
     else if (a === "finish") ask({ title: "Finished with this table?", text: "Nothing more is pulled for it here; it leaves the list. What was pulled stays recorded.", yes: "Finished", run: () => {
       const st = S.started[t.dataset.k]; if (st) { st.closed = true; markDone(); saveStarted(); }
       S.sel = S.sel.filter(k => k !== t.dataset.k); if (!S.sel.length) backToList(); else startPulls(); render(); } });
@@ -1406,7 +1477,7 @@ if (typeof document !== "undefined") (function () {
     let sess = null; try { const r = await db.auth.getSession(); sess = r && r.data && r.data.session; } catch (e) {}
     if (!sess) return signInView();
     S.user = sess.user;
-    sfReportDevice(db, "lumber", PAGE_VERSION);
+    if (!SF_EMBEDDED) sfReportDevice(db, "lumber", PAGE_VERSION);   // 14 Dec: inside the tablet app (the Lumber tab) or the office, the page around it reports
     render();
     await loadData();
     if (S.data) restoreInHand();
@@ -1424,6 +1495,9 @@ if (typeof document !== "undefined") (function () {
     try { const r = await fetch(location.pathname + "?v=" + Date.now(), { cache: "no-store" }); if (r.ok) { const v = versionIn(await r.text()); if (newer(v)) updateTo = v; } } catch (e) {}
   }
   const safeToReload = () => !!updateTo && S.mode === "list" && !S.modal && !S.outbox.length && Date.now() - lastTouch > 120000 && !typing();
+  // 14 Dec: the tablet app around this page (the Lumber tab) asks before it reloads itself for a new version: only on the list,
+  // with nothing open, typed or waiting to send
+  try { window.sfLumber = { safe: () => S.mode === "list" && !S.modal && !S.outbox.length && !typing() }; } catch (e) {}
   async function tick() {
     if (!S.user || document.hidden) return;
     await flush(); await checkUpdate();

@@ -277,7 +277,7 @@ function readCsv(s) { const rows = []; let row = [], cell = "", inq = false;
   ok("…the Maple 6/4 card: bought in the last 12 months, the latest random-length price paid, and the same factor as estCard()",
      /3,800 bd ft bought in the last 12 months/.test(ct) && /Latest random-length price paid: \$3\.20, Zz Lumber Co/.test(ct) && ct.includes(`about ${want.factor.toFixed(2)} times its own board feet`),
      `want ${want.factor.toFixed(3)}; ${ct.slice(0, 260)}`);
-  ok("…by area, maple 6/4 one size per board reads about 1.41 on the placeholder load (the review's own model: about 1.4)", Math.abs(want.factor - 1.41) < 0.02, want.factor.toFixed(3));
+  ok("…by area, maple 6/4 one size per board reads about 1.39 on the placeholder load at the 13% allowance (1.41 at 15%; the review's own model: about 1.4)", Math.abs(want.factor - 1.39) < 0.02, want.factor.toFixed(3));
   const be12 = want.pay.find(x => x.id === "11/12'").ratio * 3.2;
   ok("…the sorted bundles' break-evens are shown at the usual price", ct.includes(`$${be12.toFixed(2)}`) || ct.includes(`$${be12.toFixed(3)}`), be12.toFixed(3));
   await p.selectOption(`[data-estqr='${K}']`, "11/12'"); await settle(p, 300);

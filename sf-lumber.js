@@ -5,7 +5,7 @@
    Kit tests: testing/tests/test_lumber_planner.js (the nine check cases, the benchmark batches, the data shapes). */
 (function (root) {
   "use strict";
-  const SF_LUMBER_VERSION = "2026-12-13.1";   // 13 Dec (build 3): extra tops, the fit rule (extraFit, extrasFor) and the extra_trim rule
+  const SF_LUMBER_VERSION = "2026-12-14.1";   // 14 Dec: the allowance starts at 13% (13 Dec, build 3: extra tops, the fit rule, extraFit, extrasFor, extra_trim)
 
   // Nominal thickness of each stock, and which stock makes each top thickness. 1" tops fall back on 6/4 planed
   // down (5/4 is bought only for big 1" jobs); 1.5" tops come from 7/4 or 8/4, 7/4 first on a tie (it costs less here).
@@ -19,7 +19,7 @@
   function rulesFrom(db) {
     const r = db || {}, n = (k, d) => (r[k] === undefined || r[k] === null ? d : Number(r[k]));
     return {
-      allow: n("allowance", 0.15), trim: n("trim", 4), short: n("short_share", 0.22), keepWeeks: n("keep_weeks", 6),
+      allow: n("allowance", 0.13), trim: n("trim", 4), short: n("short_share", 0.22), keepWeeks: n("keep_weeks", 6),
       keepQueue: n("keep_queue", 0.9), keep: n("keep", 0.75), rackPrice: n("rack_price", 0.5), minLine: n("min_line", 4),
       smallMax: n("small_max", 44), longPiece: n("long_piece", 140), extraTrim: n("extra_trim", 0.5),
       prem: { 11: n("prem_11", 0.05), 12: n("prem_12", 0.05), 13: n("prem_13", 0.12), 14: n("prem_14", 0.12), 15: n("prem_15", 0.2), 16: n("prem_16", 0.2) }

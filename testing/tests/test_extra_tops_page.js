@@ -147,7 +147,7 @@ const ok = (n, c, x = "") => { c ? pass++ : fail++; console.log(`${c ? "PASS" : 
     await p.click('#sheetList button.sh:has-text("TT-3072-MP")'); await settle(p);
     t = await text(p);
     ok("Use first shows above the cut list: S-001, its size and why, and how many it makes", /Use first: an extra top fits TT-3072-MP/.test(t) && /S-001/.test(t) && /Maple · 30 × 73 × 1\.25"/.test(t) && /Glue line/.test(t)
-       && /Makes 1 of this sheet's 2 tops \(30 × 72\)/.test(t) && t.indexOf("Use first") < t.indexOf("Cut each board"), t.slice(0, 600));
+       && /Makes 1 of this sheet's 2 tops \(30 × 72\)/.test(t) && t.indexOf("Use first") < t.indexOf("of width"), t.slice(0, 600));
     ok("…with Use it, Won't work and Not there", !!(await p.$('[data-act="ex-use"]')) && !!(await p.$('[data-act="ex-no"]')) && !!(await p.$('[data-act="ex-gone"]')));
     ok("…and the 40 × 80 too (a big top fits as well; least waste first)", /S-002/.test(t) && t.indexOf("S-001") < t.indexOf("S-002"));
     const needBefore = await p.$eval(".pieces", e => e.textContent);

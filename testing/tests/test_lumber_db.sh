@@ -11,6 +11,8 @@
 #     the lumber tablet counts as a floor device in devices() and check_everything()
 #   - (13 Dec, part D, the office side) the Lumber login can't give a delivery its range or read the buying estimate; only a
 #     manager reads lumber_buying(); check_lumber() lines 15 (deliveries by bundle range) and 16 (the buying estimate) broken three ways each
+#   - (14 Dec, the Lumber tab) check_lumber() line 22 broken four ways: the page closed to a login given the tab, the tab shown with the
+#     inventory switch off, set_lumber_tab() giving a manager the tab, a tab taken away that still works (test_lumber_tab.js has the rest)
 # Needs sync_base_new (with the file) and sync_base_old. F=<the file>, SQL=<the new sql folder>.
 PG="psql -h /tmp/pg -p 5433 -U postgres -q -At -v ON_ERROR_STOP=0"
 P="$PG -d sync"
@@ -136,6 +138,17 @@ l=$($PG -d sync -c "select string_agg(key||'='||is_on, ' ' order by key) from lu
   && pass "Switches start on for a database marked test and off for live; a second run keeps a switch Luke turned off; test starts from the 30 Nov count (53,659 bd ft)" \
   || fail "switches: test $t, after Luke + rerun $t2, start $s, live $l"
 
+# ---- 4b. (14 Dec) the allowance starts at 13%: a database still on the old starting 15% moves to 13% when the file runs again; one where a
+#      manager set the allowance keeps it; a fresh database starts at 13%
+fresh13=$($PG -d ldb_t -c "select lumber_rule('allowance')")
+$PG -d ldb_t -c "insert into lumber_rules (key, value, set_by_name) values ('allowance', 0.15, 'Starting value')" >/dev/null; $PG -d ldb_t -1 -f $F >/dev/null 2>&1
+moved=$($PG -d ldb_t -c "select lumber_rule('allowance')"); $PG -d ldb_t -1 -f $F >/dev/null 2>&1; rows=$($PG -d ldb_t -c "select count(*) from lumber_rules where key = 'allowance' and value = 0.13")
+$PG -d ldb_t -c "insert into lumber_rules (key, value, set_by_name) values ('allowance', 0.15, 'Luke H')" >/dev/null; $PG -d ldb_t -1 -f $F >/dev/null 2>&1
+kept=$($PG -d ldb_t -c "select lumber_rule('allowance')")
+[ "$fresh13" = "0.13" ] && [ "$moved" = "0.13" ] && [ "$kept" = "0.15" ] && [ "$rows" = "2" ] \
+  && pass "The allowance starts at 13%; a database on the old starting 15% moves to 13% (once, however often the file runs); 15% set by a manager stays" \
+  || fail "allowance: fresh $fresh13, moved $moved ($rows rows of 0.13), a manager's 15% after a run $kept"
+
 # ---- 5. on the old database: the file twice after dragon_parts.sql, and everything installed
 $PG -d postgres -c "drop database if exists ldb_o with (force)" -c "create database ldb_o template sync_base_old" >/dev/null 2>&1
 # 13 Dec: the catalog lists qc_floor.sql (run order 70) after lumber.sql, so it runs too when it's in the folder
@@ -168,3 +181,8 @@ brk 15 "a delivery with no range that is never flagged" "create or replace view 
 brk 16 "a sorted bundle's price taken as the usual price" "do \$b\$ begin execute replace(pg_get_functiondef('lumber_buying()'::regprocedure), 'b.description !~', 'b.description is not null or b.description !~'); end \$b\$"
 brk 16 "the estimate shown with its switch off" "do \$b\$ begin execute replace(pg_get_functiondef('lumber_buying()'::regprocedure), 'if not lumber_on(''purchasing'') then', 'if false then'); end \$b\$"
 brk 16 "the estimate open to a supervisor" "do \$b\$ begin execute replace(pg_get_functiondef('lumber_buying()'::regprocedure), 'if not office_ok() then', 'if false then'); end \$b\$"
+# 14 Dec: the Lumber tab (set_lumber_tab(), lumber_tab_shows()), check_lumber() line 22
+brk 22 "the lumber page closed to a login given the tab" "create or replace function lumber_ok() returns boolean language sql stable security definer set search_path = public as \$\$ select am_lumber() or is_manager() \$\$"
+brk 22 "the tab shown with the inventory switch off" "create or replace function lumber_tab_shows() returns boolean language sql stable security definer set search_path = public as \$\$ select not am_lumber() and (lumber_tab() or is_manager()) \$\$"
+brk 22 "set_lumber_tab() giving a manager the tab" "do \$b\$ begin execute replace(pg_get_functiondef('set_lumber_tab(text,boolean)'::regprocedure), 'if v.role in (''manager'', ''admin'') then raise', 'if false then raise'); end \$b\$"
+brk 22 "a tab taken away that still works" "do \$b\$ begin execute replace(pg_get_functiondef('set_lumber_tab(text,boolean)'::regprocedure), 'update lumber_tabs set active = false', 'update lumber_tabs set active = true'); end \$b\$"

@@ -130,11 +130,15 @@ const OLDDB = !!process.env.OLDDB;
     // ---- a table opened: its cut list ----
     await p.click('#sheetList button.sh:nth-child(1)'); await settle(p);
     t = await text(p);
-    ok("Tapping a table opens its cut list: which bundle and board length, how to cut each board, about how much width", /Maple · 1¼" tops/.test(t) && /Cut each board:/.test(t) && /Pull about/.test(t) && /bundle · \d+' boards|rack/.test(t), t.slice(0, 500));
-    ok("Widths include the allowance (15%)", /include the 15% allowance/.test(t));
+    ok("Tapping a table opens its cut list: Use 9' (the board length), the board drawn with its pieces, what's spare at the end, and the width to pull", /Maple · 1¼" tops/.test(t) && /Use \d+'|Use the \d+" offcuts/.test(t) && /to spare at the end|Nothing to spare/.test(t) && /Pull [\d.½]+" of width/.test(t)
+       && !!(await p.$(".cl .sbar .pc")) && !/Cut each board|bd ft/.test(await p.$eval(".cl:not(.fin)", e => e.textContent)), t.slice(0, 500));
+    // 14 Dec (Luke): the board fills its bar (no empty space past its end), and the spare at the end is named
+    const bar = await p.$eval(".cl:not(.fin) .sbar", e => { const w = e.getBoundingClientRect().width; return { w, used: [...e.children].reduce((a, c) => a + c.getBoundingClientRect().width, 0), spare: (e.querySelector(".spare") || {}).textContent || "" }; });
+    ok("The board fills its bar: its pieces, a kept end and the spare add up to the board, with nothing past its end", Math.abs(bar.used - bar.w) < 3, JSON.stringify(bar));
+    ok("Widths include the allowance (13% since 14 Dec)", /include the 13% allowance/.test(t));
     await shot(p, "cutlist");
-    ok("Other sheets of the same job are offered", /Starting more of this job\?/.test(t) && /\+ TT-3660-MP/.test(t));
-    const first = await p.$eval(".cl:not(.fin)", e => ({ lid: e.dataset.line, src: e.querySelector(".clh b").textContent, about: e.querySelector(".big2").textContent }));
+    ok("The table in hand is shown with its work order page, and no Starting more of this job? (14 Dec)", !!(await p.$(".woside .wopage")) && !/Starting more of this job/.test(t) && !/\+ TT-3660-MP/.test(t));
+    const first = await p.$eval(".cl:not(.fin)", e => ({ lid: e.dataset.line, src: e.dataset.src, about: e.querySelector(".big2").textContent }));
     // Pulled with nobody picked: asked first, nothing saved
     await p.fill(`[data-w="${first.lid}"]`, "10"); await p.click(`[data-act="pulled"][data-l="${first.lid}"]`); await settle(p, 300);
     t = await text(p);
@@ -154,7 +158,7 @@ const OLDDB = !!process.env.OLDDB;
        && Math.abs(before - (await onHand(IT, range)) - bf) < 0.01, row ? `${row.board_feet} ${row.puller_name} ${row.by_name}` : "none");
     ok("…for that sheet, with what was suggested and the plan's board feet beside what one size per board would take",
        (await one("select count(*)::int as n from lumber_pull_sheets ps join jobs j on j.id = ps.job_id where ps.pull_id = $1 and j.project_id = 'PROJ-08801' and ps.sheet_number = 1", [row.id])).n === 1
-       && Number(row.suggested_width_in) === W && Number(row.plan_bf) > 0 && Number(row.allowance) === 0.15 && Array.isArray(row.cut) && row.cut.length > 0);
+       && Number(row.suggested_width_in) === W && Number(row.plan_bf) > 0 && Number(row.allowance) === 0.13 && Array.isArray(row.cut) && row.cut.length > 0);
     await settle(p, 300);
     t = await text(p);
     ok("The line shows pulled, and a toast offers Undo for 8 seconds", new RegExp(`Pulled ${W}"`).test(t) && /Undo \d/.test(await p.textContent("#toast")));
@@ -165,8 +169,8 @@ const OLDDB = !!process.env.OLDDB;
     ok("…and the line can be pulled again", !!(await p.$(`.cl:not(.fin) [data-act="pulled"]`)));
 
     // ---- Can't use these ----
-    const lid2 = await p.$eval(".cl:not(.fin)", e => e.dataset.line), src2 = await p.$eval(".cl:not(.fin) .clh b", e => e.textContent);
-    const sidBefore = await p.$$eval(".cl:not(.fin) .clh b", els => els.map(e => e.textContent));
+    const lid2 = await p.$eval(".cl:not(.fin)", e => e.dataset.line), src2 = await p.$eval(".cl:not(.fin)", e => e.dataset.src);
+    const sidBefore = await p.$$eval(".cl:not(.fin)", els => els.map(e => e.dataset.src));
     await p.click(`[data-act="cant"][data-l="${lid2}"]`); await settle(p, 200);
     await p.click(`[data-act="cant-go"][data-l="${lid2}"]`); await settle(p, 200);
     ok("Can't use these asks why first", /Pick why\./.test(await text(p)));
@@ -175,7 +179,7 @@ const OLDDB = !!process.env.OLDDB;
     const skip = await until(async () => (await q("select * from lumber_pulls where kind = 'skip'"))[0]);
     ok("Bad boards: a line not used is recorded with the reason (Sam), and the board feet stay on hand", skip && skip.reason === "bad" && skip.puller_name === "Sam" && Number(skip.board_feet) === 0);
     await settle(p, 400);
-    const sidAfter = await p.$$eval(".cl:not(.fin) .clh b", els => els.map(e => e.textContent));
+    const sidAfter = await p.$$eval(".cl:not(.fin)", els => els.map(e => e.dataset.src));
     ok("…and the cut list is planned again without those boards", !sidAfter.includes(src2) && sidAfter.length > 0, `${sidBefore.join(" | ")} → ${sidAfter.join(" | ")}`);
 
     // ---- Why this plan ----
@@ -187,7 +191,7 @@ const OLDDB = !!process.env.OLDDB;
     // ---- a reload keeps the table in hand ----
     await p.reload(); await p.waitForSelector("#app .cl", { timeout: 15000 }); await settle(p);
     t = await text(p);
-    ok("A reload keeps the cut list in hand, without the boards marked can't use", /TT-3072-MP/.test(t) && /Back to the list/.test(t) && !(await p.$$eval(".cl:not(.fin) .clh b", els => els.map(e => e.textContent))).includes(src2));
+    ok("A reload keeps the cut list in hand, without the boards marked can't use", /TT-3072-MP/.test(t) && /Back to the list/.test(t) && !(await p.$$eval(".cl:not(.fin)", els => els.map(e => e.dataset.src))).includes(src2));
 
     // ---- part pulled, then Finished with this table ----
     const lines = await p.$$eval(".cl:not(.fin)", els => els.map(e => ({ lid: e.dataset.line, about: e.querySelector(".big2").textContent })));
@@ -215,7 +219,7 @@ const OLDDB = !!process.env.OLDDB;
     await p.click('#sheetList button.sh:has-text("TT-2448-MP")'); await settle(p);
     const rackLine = await p.$('.cl:not(.fin):has-text("Offcut rack")');
     await shot(p, "rackline");
-    ok("An offcut on the rack that fits comes first in the cut list, with what the rack should hold", !!rackLine && /should hold about 80" of width/.test(await rackLine.textContent()));
+    ok("An offcut on the rack that fits comes first in the cut list (Use the 58\" offcuts), with what the rack should hold", !!rackLine && /Use the \d+" offcuts/.test(await rackLine.textContent()) && /should hold about 80"/.test(await rackLine.textContent()));
     if (rackLine) {
       const rl = await rackLine.getAttribute("data-line");
       await p.check(`[data-last="${rl}"]`); await p.fill(`[data-w="${rl}"]`, "30"); await p.click(`[data-act="pulled"][data-l="${rl}"]`);
