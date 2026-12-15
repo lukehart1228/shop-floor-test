@@ -209,7 +209,7 @@
    the data comes in from now on). A Purchases file is for loading past buys: it asks nothing, its new item names become
    items as it's added, and the page says so afterwards. Managers only.
    What's entered is the truth: PO lines, and buys with no PO from the Purchases file. */
-var PAGE_VERSION = "2026-12-13.1";          // this page's version: bump it with every change (it shows in select * from devices();)
+var PAGE_VERSION = "2026-12-14.1";          // this page's version: bump it with every change (it shows in select * from devices();)
 /* ---- core: no screen code in here, so it can be tested on its own ---- */
 const SCRAP_ALLOWANCE = 1.7;                 // the workbook's allowance: 1.7 bd ft bought for each bd ft in a top
 function isMissing(err) { return /could not find the function|schema cache|does not exist/i.test(String((err && err.message) || err || "")); }
@@ -431,7 +431,7 @@ function supplyListFor(items, dept) {
   const byOrder = (a, b) => (a.sort_order - b.sort_order) || String(a.name).localeCompare(String(b.name));
   return { live: mine.filter(i => !i.retired).sort(byOrder), retired: mine.filter(i => i.retired).sort(byOrder) };
 }
-const SUP_DEPTS = ["milling", "cnc", "sanding", "finishing", "full_custom", "metal", "assembly_qc"];   // the departments with a Supplies tab
+const SUP_DEPTS = ["milling", "cnc", "sanding", "finishing", "full_custom", "metal_cut", "metal", "assembly_qc"];   // the departments with a Supplies tab (14 Dec: Metal-Cut, its own list)
 async function poPdf(PDFLib, po, logoBytes) {
   const { PDFDocument, StandardFonts, rgb } = PDFLib, doc = await PDFDocument.create();
   const f = await doc.embedFont(StandardFonts.Helvetica), b = await doc.embedFont(StandardFonts.HelveticaBold);

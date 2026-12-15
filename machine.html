@@ -117,7 +117,7 @@
   </section>
 
   <section id="area" hidden>
-    <div class="who"><span id="whoLine"></span><span><button class="link" id="refreshBtn">Check again</button> · <button class="link" id="signOutBtn">Sign out</button></span></div>
+    <div class="who"><span id="whoLine"></span><span><button class="link" id="refreshBtn">Check again</button><span class="sepdot"> · </span><button class="link" id="signOutBtn">Sign out</button></span></div>
     <nav class="tabs" id="tabs" hidden><button type="button" id="tabFiles" class="on">Files</button><button type="button" id="tabNest">Nest</button></nav>
     <section class="card" id="folderCard"></section>
     <div id="filesArea">
@@ -139,13 +139,16 @@
 <script src="sf-common-2026-11-17.1.js"></script>
 <script src="sf-nest.js"></script>
 <script>
-var PAGE_VERSION = "2026-12-14.1";          // this page's version: bump it with every change (it shows in select * from devices();)
+var PAGE_VERSION = "2026-12-14.2";          // this page's version: bump it with every change (it shows in select * from devices();)
 
 /* The Homag router's and the Bend-Tech's computers (Chrome). Files sent from the Prototype lab wait here; Get files saves
    them into the folder chosen on this computer, checks each against its fingerprint, records the pickup, and clears the
    file from the app's storage (its record stays). Nothing on this computer is ever deleted or changed by this page.
    14 Dec: on the Bend-Tech, with the database's switch on, a Nest tab plans every job's Dragon parts onto the tube there is
-   and writes Dragon's nest file into the folder's Nests folder (sf-nest.js, metal_nest.sql). Part files are only read. */
+   and writes Dragon's nest file into the folder's Nests folder (sf-nest.js, metal_nest.sql). Part files are only read.
+   14 Dec (metal_cut.sql): the Metal-Cut login's tablet app shows this page inside itself as its Files and Nest tabs
+   (machine.html?embed=1#files or #nest). Inside the app: no header or Sign out (the app has them), no tab strip (the app's
+   tabs choose, through window.sfMachine.show()), and the app's sign-in. The Metal-Cut login gets the Bend-Tech's files. */
 if (typeof document !== "undefined") (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
@@ -156,6 +159,14 @@ if (typeof document !== "undefined") (function () {
   const when = (t) => `${day(t)} ${new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
   const size = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
 
+  // 14 Dec: inside the tablet app (the Metal-Cut login's Files and Nest tabs)
+  const EMBED = (() => { try { return window.parent !== window && /[?&]embed=1\b/.test(location.search); } catch (e) { return false; } })();
+  let wantTab = EMBED && location.hash === "#nest" ? "nest" : "files";
+  if (EMBED) {
+    const css = document.createElement("style");
+    css.textContent = "body>header, #tabs, #signOutBtn, #signOutBtn2, .sepdot{display:none!important} main{padding-top:14px}";
+    document.head.appendChild(css);
+  }
   const problem = keyProblem(SUPABASE_URL, SUPABASE_KEY);
   if (problem) { $("configTitle").textContent = problem.secret ? "Stop — wrong key in this file" : "This page isn’t set up yet"; $("configBody").textContent = problem.text; show("configProblem"); return; }
   const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -227,15 +238,19 @@ if (typeof document !== "undefined") (function () {
     let m = null, err = null;
     try { const r = await db.rpc("my_machine", {}); err = r.error; m = r.data; } catch (e) { err = e; }
     if (err || !m) {
-      $("notMachineBody").textContent = err ? friendly(err) : `${user.email} isn’t a machine’s login. Each machine has its own login, set up in the Supabase SQL Editor with select machine_allow('email', 'homag'); (or 'bendtech').`;
+      $("notMachineBody").textContent = err ? friendly(err) : EMBED ? `${user.email} doesn’t get the Dragon’s files. The Metal-Cut login does (select set_metal_cut_login('email'); in the Supabase SQL Editor).`
+        : `${user.email} isn’t a machine’s login. Each machine has its own login, set up in the Supabase SQL Editor with select machine_allow('email', 'homag'); (or 'bendtech'). The Metal-Cut login gets the Bend-Tech's files too.`;
       show("notMachine"); show("area", false); return;
     }
     machine = m; $("machName").textContent = NAMES[m] || m; $("whoLine").textContent = `Signed in as ${user.email}`;
     document.title = `${NAMES[m]} · Machine files`;
     show("notMachine", false); show("area");
     await loadFolder(); renderFolder(); await refresh(); await nestRefresh();
+    if (EMBED && wantTab === "nest" && nestOn()) { nest.tab = "nest"; renderTabs(); renderNest(); }   // 14 Dec: the app asked for Nest
   }
-  function leave() { machine = null; nest.board = null; nest.tab = "files"; nest.view = { kind: "home" }; renderTabs(); show("area", false); show("notMachine", false); show("signIn"); $("machName").textContent = ""; }
+  function leave() { machine = null; nest.board = null; nest.tab = "files"; nest.view = { kind: "home" }; renderTabs(); show("area", false); show("notMachine", false); show("signIn"); $("machName").textContent = "";
+    if (EMBED) { show("signIn", false); $("notMachineBody").textContent = "Signed out. Sign in again in the app."; show("notMachine"); }   // 14 Dec: the app signs in, not this frame
+  }
   db.auth.getSession().then(({ data }) => data.session ? enter(data.session.user) : leave());
   $("signInForm").addEventListener("submit", async (e) => {
     e.preventDefault(); show("signInError", false); $("signInBtn").disabled = true;
@@ -751,6 +766,20 @@ if (typeof document !== "undefined") (function () {
     if (t.id === "fullIn") { const n = t.value.trim() === "" ? "" : Math.max(0, Math.min(400, Math.floor(Number(t.value) || 0))); draftOf(v.tube).full = n; renderNest(); }
     else if (t.dataset.hand) act(() => call("metal_hand_set", { p_part: t.dataset.hand, p_n: Math.max(0, Math.floor(Number(t.value) || 0)) }));
   });
+  // 14 Dec: the tablet app (Metal-Cut's Files and Nest tabs) chooses the tab and asks before it reloads
+  if (EMBED) {
+    window.sfMachine = {
+      show(tab) {
+        wantTab = tab === "nest" ? "nest" : "files";
+        if (!machine) return;
+        if (wantTab === "nest" && nestOn()) { nest.tab = "nest"; nest.error = ""; renderTabs(); renderNest(); nestRefresh(); }
+        else { nest.tab = "files"; renderTabs(); }
+      },
+      safe() { return !busy && !nest.busy && !(nest.view && nest.view.kind && nest.view.kind !== "home"); },
+      version: PAGE_VERSION
+    };
+    window.addEventListener("hashchange", () => window.sfMachine.show(location.hash.replace("#", "")));
+  }
 })();
 </script>
 </body>

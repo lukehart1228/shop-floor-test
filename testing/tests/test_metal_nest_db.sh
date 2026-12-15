@@ -101,7 +101,7 @@ TEMPLATE=sync_base_old bash $B/fresh.sh >/dev/null
 if $P -c "select to_regprocedure('public.check_metal_nest()') is not null" | grep -q t; then
   echo "SKIP On the old database the file runs twice after this build's other files: metal_nest.sql is live, so the old database has it (last shown 14 Dec: twice, whats_installed() all PASS, 11/11)"
 else
-  ok=1; for f in install_log.sql inv_taper.sql dragon_parts.sql lumber.sql qc_floor.sql metal_nest.sql; do
+  ok=1; for f in install_log.sql inv_taper.sql dragon_parts.sql lumber.sql qc_floor.sql metal_nest.sql metal_cut.sql; do   # 14 Dec: metal_cut.sql after it, so whats_installed() has nothing missing
     src="$SQL/$f"; [ -f "$src" ] || continue
     $P -c "select 1 from whats_installed() where file = '$f' and result = 'PASS'" | grep -q 1 && [ "$f" != "metal_nest.sql" ] && [ "$f" != "install_log.sql" ] && continue
     $PG -d sync -1 -v ON_ERROR_STOP=1 -f "$src" >/tmp/mdb_old.log 2>&1 || { ok=0; echo "  $f: $(grep ERROR /tmp/mdb_old.log | head -1)"; }

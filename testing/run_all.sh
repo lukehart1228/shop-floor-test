@@ -91,6 +91,7 @@ run test_lumber_db         none  F=$NEWSQL/lumber.sql SQL=$NEWSQL -- bash $B/tes
 run test_extra_tops_db     none  F=$NEWSQL/lumber.sql SQL=$NEWSQL -- bash $B/test_extra_tops_db.sh   # 13 Dec: build 3, extra tops through the login path; check_lumber() lines 17 to 21 broken 12 ways
 run test_qc_floor_db       none  F=$NEWSQL/qc_floor.sql SQL=$NEWSQL -- bash $B/test_qc_floor_db.sh   # 13 Dec: the QC floor screen's database through the login path; the old database; check_qc_floor()'s 13 lines broken 22 ways
 run test_metal_nest_db     none  F=$NEWSQL/metal_nest.sql SQL=$NEWSQL -- bash $B/test_metal_nest_db.sh   # 14 Dec: Dragon nests, the database through the login path; the old database; check_metal_nest()'s 11 lines broken 20 ways
+run test_metal_cut_db      none  F=$NEWSQL/metal_cut.sql SQL=$NEWSQL -- bash $B/test_metal_cut_db.sh   # 14 Dec: Metal-Cut, the database through the login path: go-live, counting, the Dragon's side; the old database; check_metal_cut()'s 13 lines each broken
 fi
 
 # 4. pages, no browser engine (two sections)
@@ -109,7 +110,7 @@ run test_app_name          none  OUT=$P -- node test_app_name.js   # 4 Nov: the 
 run test_site_block        none  OUT=$P LIVEREPO=$REPO -- node test_site_block.js   # 17 Nov: the site block, every saved name through sfName(), live's names unchanged
 # 4 Nov: test_same sets the top bar and tab strip aside and skips Arrow: Arrow left Metal's, Assembly's and Delivery's tabs for its own department
 if ! cmp -s $P/index.html $REPO/index.html; then run test_same seed NEWPAGE=$P/index.html HEADER=ignore NAV=ignore SKIP_TABS=arrow -- node test_same.js; else want test_same && row test_same skipped "the tablet page is live's"; fi
-run test_same_office       seed  OUT=$P PHOTOSPACE=ignore ARROWPOS=ignore NAMES=ignore EXPORT=ignore BUYING=ignore OFFICE11=ignore JOBS11=ignore -- node test_same_office.js   # 31 Oct: the Photos tab changed on purpose; 1 Nov: the Arrow POs panel; 4 Nov: the office names, and Inventory's Export counts; 11 Nov: Arrow onto Operations, Setup's order, Data's Setup button
+run test_same_office       seed  OUT=$P PHOTOSPACE=ignore ARROWPOS=ignore NAMES=ignore EXPORT=ignore BUYING=ignore OFFICE11=ignore JOBS11=ignore METALCUT=ignore -- node test_same_office.js   # 31 Oct: the Photos tab changed on purpose; 1 Nov: the Arrow POs panel; 14 Dec: Metal-Cut in the office's department lists; 4 Nov: the office names, and Inventory's Export counts; 11 Nov: Arrow onto Operations, Setup's order, Data's Setup button
 run test_feedback          seed  OUT=$P -- node test_feedback.js
 run test_feedback_close    seed  OUT=$P -- node test_feedback_close.js
 run test_trip_types        seed  OUT=$P -- node test_trip_types.js
@@ -171,6 +172,7 @@ run test_design_viewer_chromium seed OUT=$P $PW -- node test_design_viewer_chrom
 run test_qc_floor_page    seed  OUT=$P $PW -- bash -c "node test_qc_floor_page.js; TEMPLATE=sync_base_old bash $B/fresh.sh >/dev/null 2>&1; OLDDB=1 node test_qc_floor_page.js"   # 13 Dec: the QC floor screen (tablet, signature, no signal), the office's QC record and its filing, Job status, the TV; then the new pages on the old database
 run test_qc_drop          seed  OUT=$P $PW -- node test_qc_drop.js   # 13 Dec: the drop page saves each sheet's QC sections from the upload file
 run test_metal_nest_page  seed  OUT=$P $PW -- bash -c "node test_metal_nest_page.js; TEMPLATE=sync_base_old bash $B/fresh.sh >/dev/null 2>&1; OLDDB=1 node test_metal_nest_page.js"   # 14 Dec: the Nest tab on the Bend-Tech's page with real part files and a real folder, the office's Metal page; then the new page on the old database
+run test_metal_cut_page   seed  OUT=$P $PW -- bash -c "node test_metal_cut_page.js; TEMPLATE=sync_base_new bash $B/fresh.sh >/dev/null 2>&1; LIVEPAGE=$NEXT/index.html node test_metal_cut_page.js; TEMPLATE=sync_base_new bash $B/fresh.sh >/dev/null 2>&1; LIVEPAGE=$REPO/index.html node test_metal_cut_page.js; TEMPLATE=sync_base_old bash $B/fresh.sh >/dev/null 2>&1; OLDDB=1 node test_metal_cut_page.js"   # 14 Dec: Metal-Cut on the tablet app: its tabs, the Dragon's counts, Files and Nest inside the app, Metal waiting on it, the manager's menu, switched off; then test's and live's pages on the new database, and the new page on the old one
 fi
 
 if in_group table; then

@@ -152,7 +152,7 @@ kept=$($PG -d ldb_t -c "select lumber_rule('allowance')")
 # ---- 5. on the old database: the file twice after dragon_parts.sql, and everything installed
 $PG -d postgres -c "drop database if exists ldb_o with (force)" -c "create database ldb_o template sync_base_old" >/dev/null 2>&1
 # 13 Dec: the catalog lists qc_floor.sql (run order 70) after lumber.sql, so it runs too when it's in the folder
-okf=1; for f in install_log.sql dragon_parts.sql lumber.sql lumber.sql $([ -f $SQL/qc_floor.sql ] && echo qc_floor.sql) $([ -f $SQL/metal_nest.sql ] && echo metal_nest.sql); do $PG -d ldb_o -1 -v ON_ERROR_STOP=1 -f $SQL/$f >/tmp/ldb_o.log 2>&1 || { okf=0; tail -3 /tmp/ldb_o.log; }; done
+okf=1; for f in install_log.sql dragon_parts.sql lumber.sql lumber.sql $([ -f $SQL/qc_floor.sql ] && echo qc_floor.sql) $([ -f $SQL/metal_nest.sql ] && echo metal_nest.sql) $([ -f $SQL/metal_cut.sql ] && echo metal_cut.sql); do $PG -d ldb_o -1 -v ON_ERROR_STOP=1 -f $SQL/$f >/tmp/ldb_o.log 2>&1 || { okf=0; tail -3 /tmp/ldb_o.log; }; done
 w=$($PG -d ldb_o -c "select count(*) filter (where result <> 'PASS') from whats_installed()"); c=$($PG -d ldb_o -c "select count(*) filter (where result <> 'PASS') from check_lumber()")
 g=$($PG -d ldb_o -1 -f ${LIVESQL:-/home/claude/sf/repo/sql}/checks_clean.sql 2>&1 | grep -c "Stop — nothing was changed")
 [ $okf = 1 ] && [ "$w" = "0" ] && [ "$c" = "0" ] && [ "$g" -ge 1 ] && pass "On the old database: install_log, dragon_parts and lumber.sql (twice) run; whats_installed() all PASS, check_lumber() full; checks_clean.sql now stops" || fail "old database: ran $okf, not installed $w, check $c, guard $g"

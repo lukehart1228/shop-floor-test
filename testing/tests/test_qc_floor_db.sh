@@ -123,7 +123,7 @@ js=$(as $SALLY "select coalesce(job_lookup('PROJ-08701') #> '{jobs,0,qc}', 'null
 
 # ---- 6. the old database: live's files, then this build's, each twice; the four replaced files stop
 TEMPLATE=sync_base_old bash $B/fresh.sh >/dev/null
-ok=1; for f in install_log.sql dragon_parts.sql lumber.sql qc_floor.sql metal_nest.sql; do   # 14 Dec: with the files listed after it, so whats_installed() has nothing missing
+ok=1; for f in install_log.sql dragon_parts.sql lumber.sql qc_floor.sql metal_nest.sql metal_cut.sql; do   # 14 Dec: with the files listed after it, so whats_installed() has nothing missing (metal_cut.sql: 14 Dec, later)
   [ -f "$SQL/$f" ] || continue
   $PG -d sync -1 -v ON_ERROR_STOP=1 -f "$SQL/$f" >/tmp/qdb_old.log 2>&1 || { ok=0; echo "  $f: $(grep ERROR /tmp/qdb_old.log | head -1)"; }
   $PG -d sync -1 -v ON_ERROR_STOP=1 -f "$SQL/$f" >/tmp/qdb_old.log 2>&1 || { ok=0; echo "  $f again: $(grep ERROR /tmp/qdb_old.log | head -1)"; }

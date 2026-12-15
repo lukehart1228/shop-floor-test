@@ -156,7 +156,8 @@ insert into sql_file_catalog (file, run_order, fingerprint, check_fn, replaces) 
   ('dragon_parts.sql',      68, 'zip_bendtech_kind',       'check_dragon_parts',       '{machine_files.sql,short_names.sql,two_day_rule.sql}'),
   ('lumber.sql',            69, 'lumber_pull_save',        'check_lumber',             '{inventory.sql,checks_clean.sql}'),
   ('qc_floor.sql',          70, 'qc_switch',               'check_qc_floor',           '{qc_checklist.sql,job_items.sql,which_database.sql,short_names.sql}'),
-  ('metal_nest.sql',        71, 'metal_run_save',          'check_metal_nest',         '{}')
+  ('metal_nest.sql',        71, 'metal_run_save',          'check_metal_nest',         '{}'),
+  ('metal_cut.sql',         72, 'metal_cut_switch',        'check_metal_cut',          '{delivery_extras.sql,partial_sends.sql,pace.sql,qc_floor.sql,catch_up.sql,machine_files.sql,finish_by.sql}')
 on conflict (file) do update set run_order = excluded.run_order, fingerprint = excluded.fingerprint, check_fn = excluded.check_fn, replaces = excluded.replaces;
 
 -- does the database already have this file's fingerprint?

@@ -159,7 +159,7 @@ h1 .jn{font-size:20px; font-weight:600; margin-left:10px}
 <script src="sf-common-2026-11-17.1.js"></script>
 <script>
 /* Connection settings, the key check, the device report and the Feedback button are in sf-common-2026-11-17.1.js. */
-var PAGE_VERSION = "2026-12-13.1";          // this page's version: bump it with every change (it shows in select * from devices();)
+var PAGE_VERSION = "2026-12-14.1";          // this page's version: bump it with every change (it shows in select * from devices();)
 (function () {
   const app = document.getElementById("app");
   const right = document.getElementById("right");
@@ -356,7 +356,7 @@ var PAGE_VERSION = "2026-12-13.1";          // this page's version: bump it with
   }
 
   // ---------- one item (one work order sheet): 4 Nov ----------
-  const SHORT = { full_custom: "FC", milling: "Mill", cnc: "CNC", sanding: "Sand", finishing: "Fin", metal_paint: "Paint", metal: "Metal", assembly_qc: "QC" };
+  const SHORT = { full_custom: "FC", milling: "Mill", cnc: "CNC", sanding: "Sand", finishing: "Fin", metal_paint: "Paint", metal_cut: "Cut", metal: "Metal", assembly_qc: "QC" };
   const WOOD = ["milling", "cnc", "sanding", "finishing"];
   const itemDepts = (j, s) => (j.departments || []).filter(D => (s.p || {})[D.key])
     .map(D => ({ key: D.key, name: D.name, finish_by: D.finish_by, done: s.p[D.key].done, total: s.p[D.key].of }));

@@ -343,9 +343,9 @@ const LOCK_AFTER_MINUTES = 15;
 
 /* ---- core: no screen code in here, so it can be tested on its own ---- */
 
-const DEPT_ORDER = ["milling", "cnc", "sanding", "finishing", "full_custom", "metal", "assembly_qc"];
+const DEPT_ORDER = ["milling", "cnc", "sanding", "finishing", "full_custom", "metal_cut", "metal", "assembly_qc"];   // 14 Dec: Metal-Cut (metal_cut.sql)
 const DEPT_NAME = { milling: "Milling", cnc: "CNC", sanding: "Sanding", finishing: "Finishing",
-                    full_custom: "Full Custom", metal: "Metal", assembly_qc: "Assembly / QC", delivery: "Delivery" };
+                    full_custom: "Full Custom", metal_cut: "Metal-Cut", metal: "Metal", assembly_qc: "Assembly / QC", delivery: "Delivery" };
 /* every department that logs, counted or not (Delivery is log-only) */
 const LOG_DEPTS = [...DEPT_ORDER, "delivery"];
 const LEVEL_NAME = { critical: "Critical", priority: "Priority", watch: "Watch" };
@@ -431,7 +431,8 @@ function groupRules(rules, columns) {
 /** Which departments a catch-up rule column offers as tick boxes. */
 function ruleDepartments(columnKey) {
   if (columnKey === "wood") return ["milling", "cnc", "sanding", "finishing"];
-  if (columnKey === "assembly_qc") return ["milling", "cnc", "sanding", "finishing", "full_custom", "metal", "assembly_qc"];
+  if (columnKey === "assembly_qc") return ["milling", "cnc", "sanding", "finishing", "full_custom", "metal_cut", "metal", "assembly_qc"];
+  if (columnKey === "metal") return ["metal_cut", "metal"];                  // 14 Dec: Monday's Metal column covers Metal-Cut too
   return [columnKey];
 }
 
@@ -1166,7 +1167,7 @@ function normProject(text) {
 
 /* ---- the screen ---- */
 /* ---- this build (25 Sep): menu, sync alert, find a job, the job page ---- */
-const OFFICE_VERSION = "2026-12-14.1";   // bump with every change (it shows in the ☰ menu and in select * from devices();)
+const OFFICE_VERSION = "2026-12-14.2";   // bump with every change (it shows in the ☰ menu and in select * from devices();)
 const SYNC_ALERT_MINUTES = 60;
 
 // Is the Monday sync healthy? last = the newest log row, good = the newest row that worked.
@@ -1860,7 +1861,7 @@ if (typeof document !== "undefined") (function () {
   }
 
   // ---------- one item (one work order sheet): 4 Nov ----------
-  const SHORT = { full_custom: "FC", milling: "Mill", cnc: "CNC", sanding: "Sand", finishing: "Fin", metal_paint: "Paint", metal: "Metal", assembly_qc: "QC" };
+  const SHORT = { full_custom: "FC", milling: "Mill", cnc: "CNC", sanding: "Sand", finishing: "Fin", metal_paint: "Paint", metal_cut: "Cut", metal: "Metal", assembly_qc: "QC" };
   const WOOD = ["milling", "cnc", "sanding", "finishing"];
   const itemDepts = (j, s) => (j.departments || []).filter(D => (s.p || {})[D.key])
     .map(D => ({ key: D.key, name: D.name, finish_by: D.finish_by, done: s.p[D.key].done, total: s.p[D.key].of }));

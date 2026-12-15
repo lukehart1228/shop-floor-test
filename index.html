@@ -603,8 +603,10 @@
   .alarm h1{color:var(--bright)}
   .foot{text-align:center; margin-top:30px}
   /* 14 Dec: the Lumber tab's frame: below the header and banners (placeLumber), under the menus (30+), boxes (40) and toasts (50) */
-  #lumberBox{position:fixed; left:0; right:0; bottom:0; z-index:5; background:var(--paper)}
-  #lumberBox iframe{display:block; width:100%; height:100%; border:0}
+  #lumberBox, #machineBox{position:fixed; left:0; right:0; bottom:0; z-index:5; background:var(--paper)}
+  #lumberBox iframe, #machineBox iframe{display:block; width:100%; height:100%; border:0}
+  .dg{font-size:.85em; color:var(--ink2); font-weight:600}
+  .dg.ok{color:var(--teal-ink)}
   .link{background:none; border:none; color:var(--ink2); text-decoration:underline; padding:10px}
 
   /* printing: only the sheet page, on one sheet of paper, as big as the paper allows.
@@ -788,15 +790,19 @@ function sfMarkPdf(PDFLib, doc) {
 /* ===== END OF THE SITE BLOCK ===== */
 // This page's version. Change it with every edit (date, then .1, .2 … for more than one that day).
 // Each device reports it when it opens; see  select * from devices();  in the SQL Editor.
-const PAGE_VERSION = "2026-12-14.1";
+const PAGE_VERSION = "2026-12-14.2";
 
 
 /* ---- core: no screen code in here, so it can be tested on its own ---- */
 
 const DEPTS = [
   ["milling", "Milling"], ["cnc", "CNC"], ["sanding", "Sanding"], ["finishing", "Finishing"],
-  ["full_custom", "Full Custom"], ["metal", "Metal"], ["arrow", "Arrow"], ["assembly_qc", "Assembly / QC"], ["delivery", "Delivery"],
+  ["full_custom", "Full Custom"], ["metal_cut", "Metal-Cut"], ["metal", "Metal"], ["arrow", "Arrow"], ["assembly_qc", "Assembly / QC"], ["delivery", "Delivery"],
 ];
+/** 14 Dec (metal_cut.sql): Metal-Cut, ahead of Metal, on the Dragon's computer. A login in it has it; managers have it only while
+ *  the database's switch is on (me.mc.on). Its Files and Nest tabs are the Machine files page (machine.html) inside the app, for a
+ *  login the database lets pick up the Bend-Tech's files (me.mc.files). While it is on, Metal waits on it (Ready / All). */
+const METAL_CUT = "metal_cut";
 const DEPT_NAME = { ...Object.fromEntries(DEPTS), metal_paint: "Metal paint", lumber: "Lumber" };   // Metal paint: Finishing's second list (send_routes.sql)
 /** 14 Dec (lumber.sql): the Lumber tab. Not a floor department (no counts, TV, Pace or finish-by dates), so it isn't in DEPTS: a login given
  *  it with set_lumber_tab(), and the managers, get "lumber" first in their list while the inventory switch is on (me.lumberTab), and it
@@ -809,14 +815,14 @@ const LOG_ONLY = ["delivery"];
 const ARROW_DEPTS = ["metal", "assembly_qc", "delivery"];
 /** Departments with no work orders to count: Delivery (log only) and Arrow (its own list). */
 const NO_QUEUE = ["delivery", "arrow"];
-const TAB_NAME = { lumber: "Lumber", work: "Work orders", paint: "Metal to paint", past: "Recently completed", arrow: "Arrow", tasks: "Tasks", issues: "Issues", supplies: "Supplies", loadout: "Load-out", inventory: "Inventory" };
+const TAB_NAME = { lumber: "Lumber", files: "Files", nest: "Nest", work: "Work orders", paint: "Metal to paint", past: "Recently completed", arrow: "Arrow", tasks: "Tasks", issues: "Issues", supplies: "Supplies", loadout: "Load-out", inventory: "Inventory" };
 /* Departments with a stage before them get Ready / All on their queue. The rest can start any time. */
 const HAS_UPSTREAM = ["cnc", "sanding", "finishing", "assembly_qc", "metal_paint"];
 /** Departments with a Recently completed tab: jobs they finished in the last 3 weeks (handoff_recent.sql).
  *  Its internal name stays "past", so a tablet that remembers the old Past tab opens it. */
-const PAST_DEPTS = ["milling", "cnc", "sanding", "finishing", "full_custom", "metal", "assembly_qc"];
+const PAST_DEPTS = ["milling", "cnc", "sanding", "finishing", "full_custom", "metal_cut", "metal", "assembly_qc"];
 /** Departments that don't get a job until Monday says it's handed off, unless they've already counted on it (handoff_recent.sql). */
-const HANDOFF_DEPTS = ["milling", "metal", "full_custom"];
+const HANDOFF_DEPTS = ["milling", "metal_cut", "metal", "full_custom"];   // 14 Dec: Metal-Cut's wait is Monday's Ready for cut (v_ready_to_work)
 /* Tabs from before the 25 Sep build, for a tablet that remembers one */
 const OLD_TAB = { problems: "issues", log: "tasks" };
 const PHOTO_MAX_EACH = 3;          // photos on one defect, problem or reply, from the tablet
@@ -841,7 +847,7 @@ function keyProblem(url, key) {
 function departmentsFor(me) {
   if (!me) return [];
   const lumber = me.lumberTab ? [LUMBER_TAB] : [];         // 14 Dec: the Lumber tab, first in the list
-  if (me.role === "manager" || me.role === "admin") return [...lumber, ...DEPTS.map(d => d[0])];
+  if (me.role === "manager" || me.role === "admin") return [...lumber, ...DEPTS.map(d => d[0]).filter(k => k !== METAL_CUT || !!(me.mc && me.mc.on))];
   // 4 Nov: Arrow for anyone in a department that works the Arrow list
   const arrow = ARROW_DEPTS.some(k => (me.departments || []).includes(k));
   // 20 Oct (look_only.sql): plus departments this login can look at but not change
@@ -849,9 +855,10 @@ function departmentsFor(me) {
     : (me.departments || []).includes(k) || (!LOG_ONLY.includes(k) && (me.look || []).includes(k)))];
 }
 const isLogOnly = (dept) => NO_QUEUE.includes(dept);
-/** The areas a department's tablet has. */
-function tabsFor(dept) {
+/** The areas a department's tablet has. mc: what the database said about Metal-Cut (metal_cut_status()). */
+function tabsFor(dept, mc) {
   if (dept === LUMBER_TAB) return [LUMBER_TAB];             // 14 Dec: the lumber page fills the screen; its own tabs are inside it
+  if (dept === METAL_CUT) return ["work", ...(mc && mc.files ? ["files"] : []), ...(mc && mc.files && mc.nest ? ["nest"] : []), "past", "tasks", "issues", "supplies"];   // 14 Dec
   if (dept === "arrow") return ["arrow"];                  // 4 Nov: its own department; Metal, Assembly / QC and Delivery no longer have the tab
   if (dept === "delivery") return ["loadout", "tasks", "issues"];
   if (isLogOnly(dept)) return ["tasks", "issues"];
@@ -948,7 +955,7 @@ function safeToReload(x, idleMs = UPDATE_IDLE_MS) {
 /** The department's count list, if it's showing now: from the last day of the month until the office closes it. */
 function invListFor(lists, dept) { return (lists || []).find(l => l.department === dept && l.open_now) || null; }
 /** The tabs, plus Inventory while the department's count is open. */
-function tabsWithInventory(dept, lists) { const t = tabsFor(dept); return invListFor(lists, dept) ? [...t, "inventory"] : t; }
+function tabsWithInventory(dept, lists, mc) { const t = tabsFor(dept, mc); return invListFor(lists, dept) ? [...t, "inventory"] : t; }
 /** What goes to send_inventory_count: every item typed, as absolute numbers. Steel as full sticks + loose feet. */
 function invPayload(items, draft) {
   const out = [];
@@ -1843,6 +1850,7 @@ if (typeof document !== "undefined") (function () {
   sfGuardDatabase(db);                          // 17 Nov: once someone signs in, the database must be the one this address means
   sfTestBar();                                  // on test only: TEST, not the real floor
   const S = {
+    dragon: store.get("dragon", {}) || {},              // 14 Dec: the Dragon's count beside each sheet on Metal-Cut
     me: null, depts: [], dept: store.get("dept", null), tab: OLD_TAB[store.get("tab", "work")] || store.get("tab", "work"), queueMode: "ready",
     rows: [], rowsAt: null, fromCache: false,
     past: [], pastAt: null, pastLoaded: false,      // the Past tab (past_work.sql)
@@ -2036,9 +2044,11 @@ if (typeof document !== "undefined") (function () {
   /** The department being counted: Metal paint on Finishing's Metal to paint tab, otherwise the tablet's department. */
   function wd() { return S.tab === "paint" && S.dept === "finishing" ? "metal_paint" : S.dept; }
   const onCountTab = () => S.tab === "work" || S.tab === "paint";
+  /** A stage before this one: Ready / All. 14 Dec: Metal has one while Metal-Cut is on. */
+  const hasUp = (d) => HAS_UPSTREAM.includes(d) || (d === "metal" && !!(S.me && S.me.mc && S.me.mc.on));
   function tabs() {
     if (lookOnly(S.dept)) return ["work", ...(PAST_DEPTS.includes(S.dept) ? ["past"] : [])];
-    return tabsWithInventory(S.dept, S.me && S.me.is_test ? [] : S.invLists);
+    return tabsWithInventory(S.dept, S.me && S.me.is_test ? [] : S.invLists, S.me && S.me.mc);
   }
   function myDepts() { return S.depts; }
   const owns = (d) => S.me && (S.me.role === "manager" || S.me.role === "admin" || (S.me.departments || []).includes(d)
@@ -2058,6 +2068,7 @@ if (typeof document !== "undefined") (function () {
     if (!me) return null;
     if (data) me.d3 = await designAccess(me);
     if (data) { me.lumberTab = await lumberTabShows(prev && prev.id === me.id ? prev : null); lumberAskedAt = Date.now(); if (me.lumberTab) warmLumber(); }
+    if (data) me.mc = await metalCutStatus(prev && prev.id === me.id ? prev : null);   // 14 Dec
     store.set("me", me);
     S.me = me;
     S.depts = departmentsFor(me);
@@ -2084,7 +2095,7 @@ if (typeof document !== "undefined") (function () {
     }
     let rows = data || [];
     // what the stage before has cleared (ready_issues.sql). If it can't be read, the queue works exactly as before.
-    if (HAS_UPSTREAM.includes(dept) && rows.length) {
+    if (hasUp(dept) && rows.length) {
       let rr;
       try { rr = await db.from("v_ready_to_work").select("sheet_id, available, waiting_on, at_arrow").eq("department", dept); } catch (e) { rr = { error: e }; }
       if (rr && !rr.error && Array.isArray(rr.data)) rows = withReady(rows, rr.data);
@@ -2100,6 +2111,8 @@ if (typeof document !== "undefined") (function () {
       store.set("held_" + dept, held);
       rows = withoutHeld(rows, held);
     }
+    // 14 Dec: the Dragon's count beside each sheet on Metal-Cut (metal_cut_dragon()). If it can't be read, the last one stays.
+    if (dept === METAL_CUT && rows.length && S.me && S.me.mc && S.me.mc.dragon) loadDragon();
     // each sheet's send (send_routes.sql). If it can't be read, the list works as before.
     if ((SEND_DEPTS.includes(dept) || dept === "sanding") && rows.length) rows = await withRoutes(rows, dept);
     // each job's finish-by date for this department (finish_by.sql). If it can't be read this time,
@@ -2376,6 +2389,7 @@ if (typeof document !== "undefined") (function () {
     if (S.tab !== "loadout" && (S.dept === "delivery" || (S.dept === "arrow" && deliveryOnArrow())) && Date.now() - loOtherTabAt > 300000) { loOtherTabAt = Date.now(); loadLoadouts().then(render); }   // 22 Oct: the trip bar
     if (S.tab !== "arrow" && ARROW_DEPTS.includes(S.dept)) loadArrow().then(render);   // "Waiting to go to Arrow" and "at Arrow" on sheets
     if (S.tab === "work" || S.tab === "paint") return loadRows();
+    if (S.tab === "files" || S.tab === "nest") return;          // 14 Dec: the Machine files page, in its frame, loads itself
     if (S.tab === "past") return loadPast();
     if (S.tab === "issues") return Promise.all([loadIssues(), S.types.length ? null : loadTypes()]);
     if (S.tab === "tasks") return loadTasks();
@@ -2795,7 +2809,7 @@ if (typeof document !== "undefined") (function () {
     const all = buildQueue(rows, S.flags, S.dept);
     const pieces = all.reduce((a, j) => a + (j.total - j.done), 0);
     // Ready / All: departments with a stage before them, once the database says what's cleared
-    const split = HAS_UPSTREAM.includes(wd()) && readyKnown(rows);
+    const split = hasUp(wd()) && readyKnown(rows);
     // 2 Oct: a job this department has started stays on Ready until it's done, even while nothing is ready on it
     const ready = split ? all.filter(j => j.ready > 0 || j.done > 0) : all;
     const readyNow = ready.filter(j => j.ready > 0).length, waitingN = ready.length - readyNow;
@@ -2805,7 +2819,7 @@ if (typeof document !== "undefined") (function () {
     const readyPieces = ready.reduce((a, j) => a + (j.ready || 0), 0);
     const sub = split
       ? `${readyNow} job${readyNow === 1 ? "" : "s"} ready${waitingN ? ` · ${waitingN} started, waiting` : ""} · ${readyPieces} piece${readyPieces === 1 ? "" : "s"} ready now · ${pieces} left in all`
-      : `${all.length} job${all.length === 1 ? "" : "s"} · ${pieces} piece${pieces === 1 ? "" : "s"} left${heldN ? ` · ${heldN} not handed off yet` : ""}`;
+      : `${all.length} job${all.length === 1 ? "" : "s"} · ${pieces} piece${pieces === 1 ? "" : "s"} left${heldN ? ` · ${heldN} ${wd() === METAL_CUT ? "not ready for cut yet" : "not handed off yet"}` : ""}`;   // 14 Dec: Metal-Cut waits for Monday's Ready for cut
     const head = `<div class="qhead"><div><h1>${esc(wd() === "metal_paint" ? "Metal to paint" : DEPT_NAME[wd()])}</h1><p class="sub">${sub}</p></div>
       ${split ? `<div class="seg qseg" role="group" aria-label="Which jobs">
         <button data-qmode="ready" aria-pressed="${onReady}">Ready<span class="num">${ready.length}</span></button>
@@ -2822,6 +2836,7 @@ if (typeof document !== "undefined") (function () {
                      : `<span class="due">Due ${esc(fmtDate(j.delivery_date))}${dl === null ? "" : ` · <b>${esc(daysText(dl))}</b>`}</span>`;
       const marks = [flagTag(j.flag)].filter(Boolean);
       if (j.toSend) marks.push(`<span class="rchip">${j.toSend} sheet${j.toSend === 1 ? "" : "s"} to send</span>`);
+      if (wd() === METAL_CUT) { const dg = dragonWords(rows.filter(r => r.job_id === j.job_id).map(r => r.sheet_id)); if (dg) marks.push(dg); }   // 14 Dec
       if (split) marks.push(j.ready > 0 ? `<span class="rchip">${j.ready} piece${j.ready === 1 ? "" : "s"} ready</span>`
                           : j.done > 0 ? `<span class="why">${esc(jobWaiting(rows, j.job_id))}</span>` : `<span class="why">Nothing ready yet</span>`);
       return `<button class="qrow${j.total && j.done >= j.total ? " done" : ""}" data-job="${esc(j.job_id)}">
@@ -2854,7 +2869,7 @@ if (typeof document !== "undefined") (function () {
         const qs = qcOn() ? qcState(r) : null;
         const full = r.qty_done >= r.qty_required || !!(qs && qs.passed >= qs.qty);
         const size = [r.width, r.length, r.thickness].filter(Boolean).join(" × ");
-        const rd = HAS_UPSTREAM.includes(wd()) && !full ? readyOf(r) : null;
+        const rd = hasUp(wd()) && !full ? readyOf(r) : null;
         const n = unsentOf(r);
         const status = qs && qs.back.length ? `<span class="rchip">Sent back: piece ${qs.back.join(", ")}</span>`
                      : r.not_needed ? `<span class="why">Not needed — sent straight to Finishing</span>`
@@ -2867,7 +2882,7 @@ if (typeof document !== "undefined") (function () {
         return `<button class="sheet${full ? " done" : ""}" data-sheet="${esc(r.progress_id)}">
           <span class="no num">${r.sheet_number}</span>
           <span class="meta"><span class="code">${esc(r.item_code || "Sheet " + r.sheet_number)}</span>
-            <span class="desc">${esc([r.species, r.shape, size].filter(Boolean).join(" · "))}</span>${status}</span>${snipHtml(r.png_path, r.pages_ready)}
+            <span class="desc">${esc([r.species, r.shape, size].filter(Boolean).join(" · "))}</span>${status}${wd() === METAL_CUT ? dragonWords([r.sheet_id]) : ""}</span>${snipHtml(r.png_path, r.pages_ready)}
           <span class="cnt num">${qs ? esc(qcWords(qs)) : `${r.qty_done} / ${r.qty_required}`}</span></button>`;
       }).join("")}`;
   }
@@ -2890,8 +2905,8 @@ if (typeof document !== "undefined") (function () {
       ${pager}
       ${flagBand(flagFor(S.flags, r.job_id, S.dept))}
       ${stopped.length ? `<div class="band stop">Work is stopped on this sheet — ${esc(stopped[0].body)}<small>Raised by ${esc(stopped[0].raised_by_name)}, ${esc(agoText(stopped[0].raised_at))}. It clears when the office answers.</small></div>` : ""}
-      ${r.not_needed ? `<div class="band watch">Not needed here — Full Custom sent this cabinet straight to Finishing.</div>` : ""}${S.qcResult && S.qcResult.progressId === r.progress_id ? `<div class="band ${S.qcResult.kind === "pass" ? "qcok" : "watch"}">${esc(S.qcResult.text)}</div>` : ""}
-      ${(() => { const rd = HAS_UPSTREAM.includes(wd()) && !full ? readyOf(r) : null;
+      ${r.not_needed ? `<div class="band watch">Not needed here — Full Custom sent this cabinet straight to Finishing.</div>` : ""}${wd() === METAL_CUT ? dragonBand(r.sheet_id) : ""}${S.qcResult && S.qcResult.progressId === r.progress_id ? `<div class="band ${S.qcResult.kind === "pass" ? "qcok" : "watch"}">${esc(S.qcResult.text)}</div>` : ""}
+      ${(() => { const rd = hasUp(wd()) && !full ? readyOf(r) : null;
                  return rd === null ? "" : `<div class="band watch">${rd > 0 ? `${rd} piece${rd === 1 ? "" : "s"} ready from the stage before` : esc(waitingText(r, S.arrow))}</div>`; })()}
       ${qcOn() ? qcBlock(r) : lookOnly(S.dept) ? `<div class="counter"><div class="count-row">
           <div class="readout"><div class="n num">${r.qty_done}</div><div class="l">of ${r.qty_required} done<small>${esc(DEPT_NAME[wd()])}</small></div></div>
@@ -4670,8 +4685,10 @@ if (typeof document !== "undefined") (function () {
     let body;
     if (S.d3 && !d3Open()) S.d3 = null;              // left the sheet: the design closes with it
     const lumberHere = S.dept === LUMBER_TAB && !S.adv;    // 14 Dec: the lumber page, in its frame below the banners
+    const machineHere = S.dept === METAL_CUT && (S.tab === "files" || S.tab === "nest") && !S.adv;   // 14 Dec: Machine files, below the tabs
     if (S.adv) body = advScreen();
     else if (lumberHere) body = `<div id="lumberSpot"></div>`;
+    else if (machineHere) body = subTabs() + `<div id="machineSpot"></div>`;
     else if (onCountTab() && S.view.screen === "sheet") body = S.d3 ? designScreen() : sheetScreen();
     else if (onCountTab() && S.view.screen === "qc") body = qcCheckScreen();
     else if (onCountTab() && S.view.screen === "job") body = jobScreen();
@@ -4684,13 +4701,14 @@ if (typeof document !== "undefined") (function () {
       body = subTabs() + tripBar() + top;           // 22 Oct: the trip in progress, one tap away on every Delivery tab
     }
     const topLevel = S.adv ? !S.advJob : !(((onCountTab() || S.tab === "past") && S.view.screen !== "queue") || (S.tab === "arrow" && S.arWo));
-    const foot = topLevel && !lumberHere ? `<div class="foot"><button class="link" data-signout="1">Sign out</button></div>` : "";
+    const foot = topLevel && !lumberHere && !machineHere ? `<div class="foot"><button class="link" data-signout="1">Sign out</button></div>` : "";
     const scroll = S.modal ? (document.querySelector(".mdl") || {}).scrollTop : null;
     app.innerHTML = topBar() + deptMenu() + `<main>${banners()}${body}${foot}</main>` + modalHtml()
       + (S.toast ? `<div class="toast${S.undo ? " above" : ""}" role="status">${esc(S.toast)}</div>` : "") + undoToast();
     if (scroll) { const m = document.querySelector(".mdl"); if (m) m.scrollTop = scroll; }
     wire();
     if (lumberHere) showLumber(); else hideLumber();
+    if (machineHere) showMachine(S.tab); else hideMachine();
     fillPhotos();
     if (S.adv) { if (S.advJob && S.advSheet) advShowPage(); }
     else if ((onCountTab() || S.tab === "past") && S.view.screen === "sheet") { if (S.d3) showDesign(); else showPage(); }
@@ -5217,6 +5235,7 @@ if (typeof document !== "undefined") (function () {
       S.pending = []; S.failedPh = []; S.localLoadouts = []; store.set("loadouts_local", []);
       S.qcRun = null; S.qcSig = null; S.qcResult = null; S.qcJobsAt = 0;       // QC: nothing of the last login's check carries over
       forgetLumber();                                                             // 14 Dec: nor the lumber page's (its pulls waiting, the table in hand)
+      closeMachine(); S.dragon = {};                                              // 14 Dec: nor the Machine files page in its frame
       signIn();
     });
 
@@ -5870,6 +5889,69 @@ if (typeof document !== "undefined") (function () {
     try { const f = lumberFrame.contentWindow.sfLumber; return !(f && f.safe()); } catch (e) { return true; }
   }
 
+  // ---------- Metal-Cut (14 Dec, metal_cut.sql): the Machine files page inside the app, and the Dragon's counts ----------
+  // Files and Nest are machine.html in one frame, made the first time either is opened and kept (hidden) while another tab
+  // shows, so a Get files or a nest in hand isn't lost. The frame shares this app's sign-in (same address). It sits outside
+  // #app below the tab strip (#machineSpot marks where), under the menus, boxes and toasts.
+  let machineFrame = null;
+  const machineBox = document.createElement("div"); machineBox.id = "machineBox"; machineBox.hidden = true; document.body.appendChild(machineBox);
+  /** What the database says about Metal-Cut for this login: on, nesting on, the Dragon's counts, the Bend-Tech's files.
+   *  Remembered with the login (prev) when there's no signal; a database without metal_cut.sql says all off. */
+  async function metalCutStatus(prev) {
+    let r; try { r = await db.rpc("metal_cut_status"); } catch (e) { r = { error: e }; }
+    if (r && !r.error && r.data && typeof r.data === "object") return { on: !!r.data.on, nest: !!r.data.nest, dragon: !!r.data.dragon, files: !!r.data.files };
+    if (r && r.error && isNetworkError(r.error)) return (prev && prev.mc) || { on: false, nest: false, dragon: false, files: false };
+    return { on: false, nest: false, dragon: false, files: false };
+  }
+  function showMachine(tab) {
+    if (!machineFrame) {
+      machineFrame = document.createElement("iframe");
+      machineFrame.title = "Machine files"; machineFrame.src = "machine.html?embed=1#" + tab;
+      machineFrame.addEventListener("load", () => {     // work inside the Machine files page counts as someone using the computer
+        try { for (const ev of ["pointerdown", "touchstart", "keydown", "input", "wheel"]) machineFrame.contentWindow.addEventListener(ev, () => { lastTouch = Date.now(); }, { capture: true, passive: true }); } catch (e) {}
+      });
+      machineBox.appendChild(machineFrame);
+    } else {
+      try { const m = machineFrame.contentWindow.sfMachine; if (m) m.show(tab); else machineFrame.contentWindow.location.hash = tab; } catch (e) {}
+    }
+    machineBox.hidden = false;
+    placeMachine();
+  }
+  function hideMachine() { machineBox.hidden = true; }
+  function closeMachine() { if (machineFrame) { machineFrame.remove(); machineFrame = null; } machineBox.hidden = true; }
+  function placeMachine() {
+    const spot = document.getElementById("machineSpot");
+    if (!spot || machineBox.hidden) return;
+    machineBox.style.top = Math.max(0, Math.round(spot.getBoundingClientRect().top)) + "px";
+  }
+  window.addEventListener("resize", placeMachine);
+  /** May the app reload for a new version? Not while the Machine files page is getting files or has a nest in hand. */
+  function machineBusy() {
+    if (!machineFrame) return false;
+    try { const m = machineFrame.contentWindow.sfMachine; return !!m && !m.safe(); } catch (e) { return true; }
+  }
+  /** The Dragon's count beside each sheet: { sheet_id: { parts, needed, cut, in_nest, list } }, kept on the device. */
+  async function loadDragon() {
+    let r; try { r = await db.rpc("metal_cut_dragon"); } catch (e) { r = { error: e }; }
+    if (r && !r.error && r.data && Array.isArray(r.data.sheets)) {
+      S.dragon = Object.fromEntries(r.data.sheets.map(x => [x.sheet_id, x])); store.set("dragon", S.dragon); render();
+    } else if (!S.dragon || !Object.keys(S.dragon).length) S.dragon = store.get("dragon", {}) || {};
+  }
+  /** "Dragon: 12 of 16 parts cut" for a sheet (or a job's sheets); turquoise once every part is cut. Nothing for a sheet with no part files. */
+  function dragonWords(sheetIds) {
+    const got = (sheetIds || []).map(id => (S.dragon || {})[id]).filter(Boolean);
+    if (!got.length) return "";
+    const needed = got.reduce((a, x) => a + (x.needed || 0), 0), cut = got.reduce((a, x) => a + (x.cut || 0), 0);
+    return `<span class="dg${cut >= needed ? " ok" : ""}">Dragon: ${cut >= needed ? `all ${needed} part${needed === 1 ? "" : "s"} cut` : `${cut} of ${needed} parts cut`}</span>`;
+  }
+  function dragonBand(sheetId) {
+    const x = (S.dragon || {})[sheetId];
+    if (!x || !Array.isArray(x.list) || !x.list.length) return "";
+    const all = x.cut >= x.needed;
+    return `<div class="band ${all ? "qcok" : "watch"}">${all ? "Every Dragon part for this sheet is cut." : `Dragon parts for this sheet: ${x.cut} of ${x.needed} cut.`}
+      <small>${x.list.map(p => `${esc(p.part)}: ${p.cut} of ${p.needed}${p.in_nest ? ` (${p.in_nest} in a nest)` : ""}`).join(" · ")}. Count the sheet when its pieces are ready for Metal.</small></div>`;
+  }
+
   function signIn(message) {
     zoomLock(true);
     app.innerHTML = `<form class="signin" id="f">
@@ -5951,7 +6033,7 @@ if (typeof document !== "undefined") (function () {
     if (tried && tried.v === updateTo && Date.now() - tried.at < UPDATE_RETRY_MS) return;
     const waiting = Object.keys(S.outbox).length + Object.keys(S.logbox).length + S.pending.length;
     if (!safeToReload({ me: S.me, screen: S.view.screen, tab: S.tab, modal: S.modal || (Object.keys(S.arPick || {}).length ? "arpick" : null), viewer: S.viewer, loView: S.loView, taskView: S.taskView,
-                        openTask: S.openTask, adv: S.adv, waiting, typed: typedSomething(), frameBusy: lumberBusy(), idle: Date.now() - lastTouch })) return;
+                        openTask: S.openTask, adv: S.adv, waiting, typed: typedSomething(), frameBusy: lumberBusy() || machineBusy(), idle: Date.now() - lastTouch })) return;
     store.set("update_tried", { v: updateTo, at: Date.now() });
     location.reload();
   }
